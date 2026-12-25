@@ -3,5 +3,6 @@
     <string name="app_name">Cebimdeki Biyoloji Rust</string>
     <string name="acilamadi">Bu telefonda oyun ekranı açılamadı.</string>
     <string name="tamam">Tamam</string>
+    <string name="tarayici_yok">İnternet tarayıcısı açılamadı.</string>
     <string name="vazgec">Vazgeç</string>
 </resources>

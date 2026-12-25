@@ -4,6 +4,8 @@ use crate::arac::*;
 use crate::beden::*;
 use crate::cizim::{Cizim, Resim};
 use crate::coklu::Coklu;
+use crate::guncel::{Denetim, SURUM};
+use crate::hesap::HesapEkrani;
 use crate::kayit::*;
 use crate::lobi::Cevrimici;
 use crate::masa::{Hal, Masa, secenek};
@@ -28,7 +30,8 @@ pub enum Ekran {
     Yanlislar,
     Rapor,
     Gunluk,
-    Rekorlar,
+    /// Hesap ve rekorlar.
+    Hesap,
     /// Bekleme odası (odayı kuran cihaz).
     Lobi,
     /// Odaya katılma.
@@ -51,6 +54,8 @@ pub enum Kart {
     /// Sunucuya bağlanılamadı.
     Baglanti,
     OdalariKapat,
+    /// Yeni sürüm var.
+    Guncelle,
 }
 
 /// Biten oyunun son hâli.
@@ -87,7 +92,9 @@ pub struct Uygulama {
     son: Option<Son>,
     gunluk: Option<Gunluk>,
     acik_tema: HashSet<(u8, &'static str)>,
-    sifirla_onay: bool,
+    pub hesap: HesapEkrani,
+    pub guncel: Denetim,
+    pub sifirla_onay: bool,
 }
 
 pub const SINIFLAR: [u8; 3] = [9, 10, 11];
@@ -111,6 +118,8 @@ impl Uygulama {
             son: None,
             gunluk: None,
             acik_tema: HashSet::new(),
+            hesap: HesapEkrani::default(),
+            guncel: Denetim::default(),
             sifirla_onay: false,
         }
     }
@@ -164,8 +173,10 @@ impl Uygulama {
         let r = Rect::from_min_size(pos2(tum.center().x - en / 2.0, tum.top()), vec2(en, 58.0));
         ui.allocate_rect(Rect::from_min_size(tum.min, vec2(tum.width(), 58.0)), Sense::hover());
         let mut sol = ui.new_child(UiBuilder::new().max_rect(r.shrink2(vec2(12., 6.))).layout(Layout::left_to_right(Align::Center)));
+        let ses = if self.kayit.ses.muzik || self.kayit.ses.efekt { simge::SES } else { simge::SESSIZ };
+        let mut ses_kart = false;
         match self.ekran {
-            Ekran::Ana => {}
+            Ekran::Ana => ses_kart = hap(&mut sol, &mut self.cizim, ses, "Ses").clicked(),
             Ekran::Masa => {
                 if hap(&mut sol, &mut self.cizim, simge::EV, if en < 420.0 { "" } else { "Ana menü" }).clicked() {
                     self.kart = Some(Kart::Menu);
@@ -182,16 +193,18 @@ impl Uygulama {
             }
         }
         let mut sag = ui.new_child(UiBuilder::new().id_salt("sag").max_rect(r.shrink2(vec2(12., 6.))).layout(Layout::right_to_left(Align::Center)));
-        let simge = if self.kayit.ses.muzik || self.kayit.ses.efekt { simge::SES } else { simge::SESSIZ };
-        if hap(&mut sag, &mut self.cizim, simge, "Ses").clicked() {
+        if self.ekran != Ekran::Ana {
+            ses_kart = hap(&mut sag, &mut self.cizim, ses, "Ses").clicked();
+        }
+        if ses_kart {
             self.kart = Some(Kart::Ses);
         }
         let durak = self.masa.as_ref().filter(|m| self.ekran == Ekran::Masa && m.duraklatilir());
         if let Some(m) = durak && hap(&mut sag, &mut self.cizim, simge::DURAK, if en < 480.0 { "" } else { "Duraklat" }).on_hover_text("Oyunu duraklat").clicked() {
             m.y.durakla(true);
         }
-        if self.ekran == Ekran::Ana && hap(&mut sag, &mut self.cizim, simge::KISI, "Rekorlarım").clicked() {
-            self.git(Ekran::Rekorlar);
+        if self.ekran == Ekran::Ana && hap(&mut sag, &mut self.cizim, simge::KISI, "Hesabım").clicked() {
+            self.hesaba_git();
         }
     }
 
@@ -258,6 +271,7 @@ impl Uygulama {
     }
 
     fn ana_dugmeler(&mut self, ui: &mut Ui) {
+        self.guncelle_dugmesi(ui);
         let c = &mut self.cizim;
         let mut hedef = None;
         let mut oda = None;
@@ -305,7 +319,7 @@ impl Uygulama {
                 hedef = Some(Ekran::Gunluk);
             }
         }
-        yazi_orta(ui, concat!("9, 10 ve 11. sınıf biyoloji · Rust sürümü ", env!("CARGO_PKG_VERSION")), el(16.0), SOLUK);
+        yazi_orta(ui, format!("9, 10 ve 11. sınıf biyoloji · Rust sürümü {SURUM}"), el(16.0), SOLUK);
         if don {
             self.oyuna_don(&ui.ctx().clone());
         }
@@ -688,51 +702,6 @@ impl Uygulama {
         }
     }
 
-    // ---------- Rekorlar ----------
-
-    fn rekorlar(&mut self, ui: &mut Ui) {
-        let r = self.kayit.rekor.clone();
-        let c = &mut self.cizim;
-        let mut sifirla = false;
-        sutun(ui, "rekor", 520.0, |ui| {
-            yazi(ui, "Rekorlarım", el(36.0), VURGU_GOLGE);
-            yazi(ui, "Yalnızca bu cihazda saklanır.", el(18.0), SOLUK);
-            let mut satir = |rol: Rol, ad: &str, alt: String, deger: Option<i32>| {
-                kart(ui, KART, |ui| {
-                    ui.horizontal(|ui| {
-                        rol_koy(ui, c, rol, 44.0);
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            yazi(ui, ad, el(20.0), MUREKKEP);
-                            yazi(ui, alt, el(16.0), SOLUK);
-                        });
-                        let k = ui.max_rect();
-                        let (t, boy, r) = deger.map_or(("henüz yok".into(), 17.0, SOLUK), |d| (d.to_string(), 28.0, MUREKKEP));
-                        ui.painter().text(pos2(k.right(), k.center().y), Align2::RIGHT_CENTER, t, el(boy), r);
-                    });
-                });
-            };
-            let mut rekor = |yedek: Rol, ad: &str, mod_: &str, x: &Option<Rekor>| match x {
-                Some(x) => satir(x.rol, ad, format!("{mod_} · {} · {}", x.rol.ad(), x.tarih), Some(x.deger)),
-                None => satir(yedek, ad, mod_.into(), None),
-            };
-            rekor(Rol::Virus, "En yüksek puan", "Tek cihazda oyun", &r.en_iyi);
-            rekor(Rol::Bakteri, "En uzun saldırı serisi", "Seri modu", &r.saldiri);
-            rekor(Rol::Savunma, "En uzun savunma serisi", "Seri modu", &r.savunma);
-            rekor(Rol::Mantar, "Bir seride en çok doğru", "Seri modu", &r.dogru);
-            satir(Rol::Savunma, "Kazanılan oyunlar", format!("Oynanan {} oyundan", r.oyun), Some(r.kazanma as i32));
-            let t = if self.sifirla_onay { "Emin misin? Silmek için tekrar bas" } else { "Rekorları sıfırla" };
-            sifirla = Dugme::ikinci(t).goster(ui, c).clicked();
-        });
-        if sifirla {
-            if self.sifirla_onay {
-                self.kayit.rekor = Rekorlar::default();
-                self.kayit.yaz();
-            }
-            self.sifirla_onay = !self.sifirla_onay;
-        }
-    }
-
     // ---------- Kartlar ----------
 
     /// Öğretmen oyunu durdurunca bütün cihazlarda görünür.
@@ -757,8 +726,8 @@ impl Uygulama {
 
     fn kart_goster(&mut self, ctx: &Context) {
         let Some(k) = self.kart else { return };
-        if k == Kart::Baglanti {
-            if pencere(ctx, "baglanti", |ui| self.baglanti_karti(ui)) {
+        if matches!(k, Kart::Baglanti | Kart::Guncelle) {
+            if pencere(ctx, "baglanti", |ui| if k == Kart::Guncelle { self.guncelle_karti(ui) } else { self.baglanti_karti(ui) }) {
                 self.kart = None;
             }
             return;
@@ -812,7 +781,7 @@ impl Uygulama {
                 yazi_orta(ui, t, el(18.0), SOLUK);
                 kapat = Dugme::ana("Tamam").goster(ui, c).clicked();
             }
-            Kart::Baglanti => {}
+            Kart::Baglanti | Kart::Guncelle => {}
             Kart::OdalariKapat => {
                 yazi_orta(ui, "Odalar kapatılsın mı?", el(32.0), MUREKKEP);
                 yazi_orta(ui, "Bütün odalardaki oyunlar biter.", el(18.0), SOLUK);
@@ -918,7 +887,7 @@ impl eframe::App for Uygulama {
                 _ => self.git(Ekran::Son),
             },
             Ekran::Gunluk => self.gunluk_ekrani(ui),
-            Ekran::Rekorlar => self.rekorlar(ui),
+            Ekran::Hesap => self.hesap_ekrani(ui),
             Ekran::Lobi => self.lobi_ekrani(ui),
             Ekran::Katil => self.katil_ekrani(ui),
             Ekran::Coklu => self.coklu_ekrani(ui),

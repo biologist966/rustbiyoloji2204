@@ -46,6 +46,7 @@ mod cihaz {
     pub fn ekran_acik(_: bool) {}
     pub fn arkaya_al() {}
     pub fn kopyala(_: &str) {}
+    pub fn baglanti_ac(_: &str) {}
     pub fn yazi_iste(_: i32, _: &str, _: &str, _: YaziTuru, _: usize) {}
     pub fn yazi_al(_: i32) -> Option<String> {
         None
@@ -151,6 +152,10 @@ mod cihaz {
     }
     pub fn kopyala(metin: &str) {
         metinli(&[metin], |l| cagir(jni_str!("kopyala"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&l[0])]));
+    }
+    /// Adresi tarayıcıda açar.
+    pub fn baglanti_ac(adres: &str) {
+        metinli(&[adres], |l| cagir(jni_str!("baglantiAc"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&l[0])]));
     }
     pub fn yazi_al(kimlik: i32) -> Option<String> {
         YAZILAN.lock().unwrap().take_if(|x| x.0 == kimlik).map(|x| x.1)

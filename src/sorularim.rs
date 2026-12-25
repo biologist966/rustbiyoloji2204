@@ -105,7 +105,7 @@ fn soruyu_hazirla(t: &Soru, duzenlenen: Option<&str>, butun: &[&'static Soru]) -
     Ok(q)
 }
 
-fn durum_yaz(ui: &mut Ui, d: &Option<Durum>) {
+pub fn durum_yaz(ui: &mut Ui, d: &Option<Durum>) {
     match d {
         Some(Ok(t)) => yazi(ui, t.as_str(), el(17.0), renk(0x2f7d4a)),
         Some(Err(t)) => yazi(ui, t.as_str(), el(17.0), renk(0xc2410c)),
@@ -128,9 +128,9 @@ fn sinif_zorluk(ui: &mut Ui, c: &mut Cizim, sinif: &mut u8, zorluk: &mut Zorluk)
     });
 }
 
-fn alan(ui: &mut Ui, etiket: &str, ipucu: &str, tur: YaziTuru, en_cok: usize, metin: &mut String) {
+pub fn alan(ui: &mut Ui, etiket: &str, ipucu: &str, tur: YaziTuru, en_cok: usize, metin: &mut String) -> Response {
     yazi(ui, etiket, el(18.0), MUREKKEP);
-    YaziKutusu { ad: etiket, ipucu, tur, en_cok, boy: 18.0 }.goster(ui, metin);
+    YaziKutusu { ad: etiket, ipucu, tur, en_cok, boy: 18.0 }.goster(ui, metin)
 }
 
 /// Sorunun şıkları ve açıklamasıyla görünüşü; `dugmeler` sağ üste konur.

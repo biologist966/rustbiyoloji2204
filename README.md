@@ -9,17 +9,21 @@ Oyunun [HTML sürümünden](https://github.com/biologist966/biyoloji2204) ayrı 
 - **Arkadaşla oyna:** oda kurulur, öbür telefonlar 4 rakamlı kodla (ya da QR ile) katılır. Boş kalan grupları bilgisayar oynar.
 - **Odaya katıl:** arkadaşın ya da öğretmenin odasına. HTML sürümüyle aynı sunucu ve aynı mesajlar kullanılır: iki sürüm aynı odada oynayabilir. Bağlantı koparsa aynı role dönülür.
 - **Oda kur:** öğretmen ekranı; gruplar telefonlarından oynar, yalnızca öğretmenin işaretlediği sorular sorulur.
+- **Birden fazla oda:** öğretmen aynı anda en çok 6 oda açar; her soru bütün odalarda aynı anda sorulur.
+- **Öğretmen raporu ve duraklatma:** oyun sonunda grupların doğru ve yanlışları, zorlanılan konular; oyun sırasında bütün cihazları durdurma.
+- **Hesabım:** kullanıcı adı ve şifreyle hesap (e-posta yok) ve bu cihazın rekorları. Hesaplar HTML sürümüyle ortaktır.
+- **Güncelle:** yeni sürüm yayımlanınca ana ekranda düğme çıkar.
 - **Ek Ayarlar:** kendi sorunu yazma, havuzdan soru çekme, Gemini ile soru yazdırma (anahtarı kullanıcı girer, yalnızca o cihazda saklanır).
 - **Tek cihazda oyna:** 2-4 grup, diğerlerini bilgisayar oynar. Başlangıç, yerleşme ve yayılma evreleri.
 - **Seri modu:** bota karşı, ilk yenilgiye kadar.
 - **Günün soruları:** her gün sınıf başına 20 soru. HTML sürümüyle aynı gün aynı sorular gelir.
 - **Sorular:** HTML sürümündeki 900 soru (sınıf başına 300), kitap sayfalarıyla.
 - **Ayarlar:** sınıf, tema ve konu, zorluk, süre, savunma, mutasyonlar.
-- Rekorlar, Yanlışlarım, müzik ve ses efektleri. İnternet yalnızca odalar ve Gemini için gerekir.
+- Yanlışlarım, müzik ve ses efektleri. İnternet yalnızca odalar, hesap, Gemini ve yeni sürüm denetimi için gerekir.
 
 ## Henüz olmayanlar
 
-HTML sürümünde olup burada olmayanlar: 3D vücut, öğrenci hesapları, öğretmen raporu, odayı duraklatma, birden fazla oda.
+HTML sürümünde olup burada olmayan: 3D vücut.
 
 ## Android
 
@@ -66,6 +70,11 @@ cargo build --release --target x86_64-pc-windows-gnu
 | `src/ag.rs` | Oyun sunucusuna bağlantı (HTML sürümünün sunucusu) |
 | `src/oda.rs` | Odadaki cihazların mesajları |
 | `src/lobi.rs` | Oda kurma ve katılma ekranları |
+| `src/coklu.rs` | Öğretmenin birden fazla odası |
+| `src/rapor.rs` | Öğretmen raporu |
+| `src/hesap.rs` | Hesabım ekranı |
+| `src/guncel.rs` | Yeni sürüm denetimi |
+| `src/sorularim.rs`, `src/gemini.rs` | Soru ekleme, havuzdan çekme, Gemini ile yazdırma |
 | `src/beden.rs` | Roller, 12 bölge, komşuluklar, mutasyonlar |
 | `src/sorular.rs` | Soru havuzu, Günün soruları |
 | `src/masa.rs` | Oyun ekranı: harita, efektler, soru kartı |

@@ -2,6 +2,8 @@
 
 use crate::ag;
 use crate::beden::Rol;
+use crate::guncel::SonSurum;
+use crate::hesap::Hesap;
 use crate::oyun::Ayar;
 use crate::sorular::Soru;
 use serde::{Deserialize, Serialize};
@@ -78,7 +80,8 @@ pub struct Oturum {
 
 const OTURUM_OMRU: u64 = 4 * 3600;
 
-fn simdi() -> u64 {
+/// 1970'ten beri saniye.
+pub fn simdi() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
@@ -101,7 +104,7 @@ pub struct KendiSorular {
     pub gemini: String,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kayit {
     pub ayar: Ayar,
@@ -113,6 +116,8 @@ pub struct Kayit {
     /// Kullanıcının değiştirdiği oyun sunucusu; boşsa varsayılan.
     pub sunucu: String,
     pub kendi: KendiSorular,
+    pub hesap: Option<Hesap>,
+    pub guncel: Option<SonSurum>,
 }
 
 #[cfg(target_os = "android")]

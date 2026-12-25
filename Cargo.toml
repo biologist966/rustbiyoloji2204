@@ -1,6 +1,6 @@
 [package]
 name = "cebimdeki-biyoloji"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Cebimdeki Biyoloji: lise biyoloji bilgi yarışması oyunu (Rust sürümü)"
 
@@ -19,7 +19,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 qrcodegen = "1.8"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-eframe = { version = "0.38.1", default-features = false, features = ["x11", "wayland"] }
+eframe = { version = "0.38.1", default-features = false, features = ["links", "x11", "wayland"] }
 rodio = { version = "0.23", default-features = false, features = ["playback"] }
 directories = "6"
 

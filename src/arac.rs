@@ -87,6 +87,10 @@ pub fn kopyala(ctx: &Context, t: String) {
 }
 
 /// Ekranda `r` alanına bir çizim koyar; çözünürlük ekranın piksel yoğunluğuna göre seçilir.
+pub fn baglanti_ac(ctx: &Context, adres: &str) {
+    if cfg!(target_os = "android") { telefon::baglanti_ac(adres) } else { ctx.open_url(OpenUrl::new_tab(adres)) }
+}
+
 pub fn resim(p: &Painter, c: &mut Cizim, hangi: Resim, r: Rect, birim: f32, tint: Color32) {
     if p.clip_rect().intersects(r) {
         let olcek = r.width() / birim * p.pixels_per_point();
@@ -300,6 +304,7 @@ pub mod simge {
     pub const TELEFON: &str = r#"<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M9.5 8h5M9.5 12h5M11 18h2"/>"#;
     pub const ARKADAS: &str = r#"<circle cx="8.5" cy="8.5" r="3.5"/><path d="M2 20c.6-4 3-6 6.5-6s5.9 2 6.5 6M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.6c2.2.8 3.6 2.6 4 5.4"/>"#;
     pub const DURAK: &str = r#"<path d="M8 5v14M16 5v14"/>"#;
+    pub const YENILE: &str = r#"<path d="M20 11.5a8 8 0 1 0-2.3 6.1M20.5 5.5v6h-6"/>"#;
     pub const ASAGI: &str = r#"<path d="M5 9l7 7 7-7"/>"#;
     pub const YUKARI: &str = r#"<path d="M5 16l7-7 7 7"/>"#;
 }

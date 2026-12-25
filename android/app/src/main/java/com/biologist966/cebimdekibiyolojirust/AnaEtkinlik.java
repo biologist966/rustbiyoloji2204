@@ -2,6 +2,7 @@ package com.biologist966.cebimdekibiyolojirust;
 
 import android.app.AlertDialog;
 import android.app.NativeActivity;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -12,6 +13,7 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.SoundPool;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
@@ -291,6 +293,17 @@ public class AnaEtkinlik extends NativeActivity {
         runOnUiThread(() -> {
             ClipboardManager pano = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (pano != null) pano.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), metin));
+        });
+    }
+
+    @SuppressWarnings("unused")
+    public void baglantiAc(String adres) {
+        runOnUiThread(() -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(adres)));
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(this, R.string.tarayici_yok, Toast.LENGTH_LONG).show();
+            }
         });
     }
 

@@ -6,6 +6,8 @@ mod beden;
 mod cizim;
 mod coklu;
 mod gemini;
+mod guncel;
+mod hesap;
 mod kayit;
 mod lobi;
 mod masa;
