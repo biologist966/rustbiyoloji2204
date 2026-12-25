@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 const DEPO: &str = "https://github.com/biologist966/rustbiyoloji2204/";
 const SON: &str = "https://api.github.com/repos/biologist966/rustbiyoloji2204/releases/latest";
+/// Releases'ta yayımlanmamış sürümler deponun indir/ klasöründedir; `android/indir.sh` yazar.
+const KLASOR: &str = "https://raw.githubusercontent.com/biologist966/rustbiyoloji2204/main/indir/surum.json";
 pub const SURUM: &str = env!("CARGO_PKG_VERSION");
 /// GitHub aynı internet adresinden saatte 60 soruya izin verir (okulda herkes aynı adresten çıkar).
 const SAKLA: u64 = 3600;
@@ -55,11 +57,24 @@ fn coz(v: &Value) -> Option<SonSurum> {
     Some(SonSurum { zaman: simdi(), no: etiket.trim_start_matches('v').into(), dosya: dosya.unwrap_or_default() })
 }
 
+/// indir/surum.json: {"surum":"0.4.0","tarih":"2026-12-25","apk":19201165,"exe":12553728}
+fn klasorden(v: &Value) -> Option<SonSurum> {
+    let no = v["surum"].as_str()?;
+    sayilar(no)?;
+    Some(SonSurum { zaman: simdi(), no: no.into(), dosya: format!("{DEPO}raw/main/indir/CebimdekiBiyoloji{UZANTI}") })
+}
+
+/// İkisinden büyük numaralı olan; eşitse Releases'taki.
+fn yenisi(yayin: Option<SonSurum>, klasor: Option<SonSurum>) -> Option<SonSurum> {
+    [klasor, yayin].into_iter().flatten().max_by_key(|s| sayilar(&s.no))
+}
+
 fn sor() -> Option<SonSurum> {
-    match ag::getir(SON, Duration::from_secs(20)) {
-        Ok((200, v)) => coz(&v),
+    let bak = |adres, oku: fn(&Value) -> Option<SonSurum>| match ag::getir(adres, Duration::from_secs(20)) {
+        Ok((200, v)) => oku(&v),
         _ => None,
-    }
+    };
+    yenisi(bak(SON, coz), bak(KLASOR, klasorden))
 }
 
 impl SonSurum {
@@ -124,6 +139,28 @@ mod testler {
         for t in ["", "v", "1", "1.2.3.4", "v1.x", "deneme-1.2"] {
             assert_eq!(sayilar(t), None, "{t}");
         }
+    }
+
+    #[test]
+    fn klasordeki_surum() {
+        let k = |no: &str| klasorden(&json!({"surum": no, "tarih": "2026-12-25", "apk": 1, "exe": 2}));
+        let y = |no: &str| coz(&json!({"tag_name": no, "assets": []}));
+        let secilen = |a, b| yenisi(a, b).unwrap();
+        assert_eq!(k("9.1.0").unwrap().dosya, format!("{DEPO}raw/main/indir/CebimdekiBiyoloji{UZANTI}"));
+        assert_eq!((k("bozuk"), klasorden(&json!([])), yenisi(None, None)), (None, None, None));
+        assert_eq!(secilen(None, k("9.1.0")).no, "9.1.0");
+        assert_eq!(secilen(y("v9.0.0"), k("9.1.0")).no, "9.1.0");
+        assert_eq!(secilen(y("v9.2.0"), k("9.1.0")).no, "9.2.0");
+        assert_eq!(secilen(y("v9.1.0"), k("9.1.0")).dosya, "");
+    }
+
+    /// Gerçek depodaki dosya okunabiliyor mu: `cargo test -- --ignored`
+    #[test]
+    #[ignore = "internet ister"]
+    fn klasordeki_gercek_dosya() {
+        let (kod, v) = ag::getir(KLASOR, Duration::from_secs(20)).unwrap();
+        assert_eq!(kod, 200);
+        assert!(klasorden(&v).is_some());
     }
 
     #[test]
