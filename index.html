@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Cebimdeki Biyoloji: İndir</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Lise biyoloji bilgi yarışması Cebimdeki Biyoloji'nin son sürümünü Android telefona ya da Windows bilgisayara indir.">
+<meta name="theme-color" content="#d9501f">
+<meta property="og:title" content="Cebimdeki Biyoloji">
+<meta property="og:description" content="Lise biyoloji bilgi yarışması. Android ve Windows için son sürümü indir.">
+<link rel="icon" href="simge.png">
+<link rel="apple-touch-icon" href="simge.png">
+<style>
+@font-face{font-family:"Patrick Hand";src:url(yazi.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light;--zemin:#fff4e6;--turuncu:#d9501f;--koyu:#a63a12;--murekkep:#4a2c1f;--soluk:#7a4d39;--cizgi:#f1d3b5}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--zemin);color:var(--murekkep);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:hidden}
+h1,h2,h3,.el{font-family:"Patrick Hand","Comic Sans MS",cursive;font-weight:400;line-height:1.1;margin:0}
+h2{font-size:38px}
+h3{font-size:26px}
+p{margin:0}
+.serit{padding:56px 5vw;padding-left:max(5vw,20px);padding-right:max(5vw,20px)}
+.ic{max-width:1080px;margin:0 auto}
+a:focus-visible{outline:4px solid #ffd23f;outline-offset:3px}
+
+.kapak{background:var(--turuncu);color:#fff;padding-top:0;padding-bottom:0;overflow:hidden}
+.kapak .ic{display:flex;align-items:flex-end;justify-content:space-between}
+.soz{flex:1 1 520px;max-width:560px;align-self:center;padding:56px 0}
+h1{font-size:68px;text-shadow:0 3px 0 var(--koyu)}
+.soz .el.alt{font-size:25px;line-height:1.3;margin-top:14px}
+.vucut{flex:0 1 440px;margin-left:32px;align-self:flex-end;line-height:0}
+.vucut svg{width:100%;height:auto;display:block}
+
+#surum{margin:26px 0 12px;font-size:22px;line-height:1.3}
+.dugme{display:flex;align-items:center;min-height:78px;padding:12px 20px;border-radius:20px;background:#fff;color:var(--murekkep);text-decoration:none;box-shadow:0 5px 0 var(--koyu)}
+.dugme+.dugme{margin-top:16px}
+.dugme svg{flex:none;width:40px;height:40px;margin-right:16px}
+.dugme b{display:block;font-size:27px}
+.dugme small{display:block;font-size:15px;line-height:1.35;color:var(--soluk)}
+.dugme.bu{background:#ffd23f}
+.dugme.bu small{color:var(--murekkep)}
+.dugme:not(.yok):hover{transform:translateY(2px);box-shadow:0 3px 0 var(--koyu)}
+.dugme.yok{background:#f3c9b3;box-shadow:none;cursor:default}
+.dugme.yok small{color:var(--murekkep)}
+#uyari{margin-top:18px;font-size:16px}
+#uyari:empty{display:none}
+
+.roller{display:flex;flex-wrap:wrap;margin:28px -10px -20px}
+.rol{flex:1 1 220px;margin:0 10px 20px}
+.rol svg{width:92px;height:92px;display:block;margin-bottom:12px}
+.rol p{margin-top:4px;max-width:28em}
+.giris{margin-top:10px;max-width:38em}
+
+.kur{background:#ffe4c7}
+.iki{display:flex;flex-wrap:wrap;margin:24px -20px -28px}
+.iki>div{flex:1 1 320px;margin:0 20px 28px}
+ol{margin:12px 0 0;padding-left:1.4em}
+li{margin-bottom:8px;padding-left:4px}
+
+.son{background:var(--murekkep);color:#fff;text-align:center;padding-bottom:max(56px,env(safe-area-inset-bottom))}
+.son p{margin:10px auto 24px;max-width:34em}
+.git{display:inline-flex;align-items:center;min-height:60px;padding:10px 28px;border-radius:18px;background:#fff;color:var(--murekkep);font-size:25px;text-decoration:none;box-shadow:0 5px 0 #24130b}
+.git svg{width:30px;height:30px;margin-right:12px}
+
+@media(max-width:1000px){.rol{flex-basis:300px}}
+@media(max-width:760px){
+  h1{font-size:50px}
+  h2{font-size:33px}
+  .serit{padding-top:44px;padding-bottom:44px}
+  .kapak{padding-top:0;padding-bottom:0}
+  .kapak .ic{display:block}
+  .soz{max-width:none;padding:36px 0 28px}
+  .soz .el.alt{font-size:22px}
+  .vucut{max-width:330px;margin:0 auto}
+}
+@media(max-width:350px){h1{font-size:42px}.dugme b{font-size:23px}}
+</style>
+</head>
+<body>
+
+<header class="serit kapak"><div class="ic">
+  <div class="soz">
+    <h1>Cebimdeki Biyoloji</h1>
+    <p class="el alt">9, 10 ve 11. sınıf biyoloji yarışması. Soruyu hızlı ve doğru bilen, organlara yerleşir.</p>
+    <p class="el" id="surum" role="status">Son sürüm</p>
+    <div id="dugmeler">
+      <a class="dugme" id="apk" href="https://github.com/biologist966/rustbiyoloji2204/releases/latest/download/CebimdekiBiyoloji.apk">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="10" y="3" width="20" height="34" rx="4.5" fill="#2f8a3c"/><rect x="12.5" y="8" width="15" height="22" rx="1.5" fill="#dff2e0"/><circle cx="20" cy="33.5" r="1.7" fill="#dff2e0"/></svg>
+        <span><b class="el">Android için indir</b><small>Android 5.0 ve üstü, APK dosyası</small></span>
+      </a>
+      <a class="dugme" id="exe" href="https://github.com/biologist966/rustbiyoloji2204/releases/latest/download/CebimdekiBiyoloji.exe">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="6" width="34" height="23" rx="4" fill="#2f7de1"/><rect x="6.5" y="9.5" width="27" height="16" rx="1.5" fill="#dfeafc"/><path d="M16 29h8l1.5 5h-11z" fill="#14509e"/></svg>
+        <span><b class="el">Windows için indir</b><small>Bilgisayar, EXE dosyası</small></span>
+      </a>
+    </div>
+    <p id="uyari"></p>
+  </div>
+  <div class="vucut"><svg viewBox="50 8 260 330" role="img" aria-label="Organları görünen insan vücudu"><defs> <linearGradient id="gTen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e9ad8f"/><stop offset=".22" stop-color="#f7cfb6"/><stop offset=".5" stop-color="#fbdcc7"/><stop offset=".78" stop-color="#f7cfb6"/><stop offset="1" stop-color="#e9ad8f"/></linearGradient> <radialGradient id="gBas" cx=".45" cy=".4" r=".7"><stop offset="0" stop-color="#fde3d1"/><stop offset=".7" stop-color="#f5c8ad"/><stop offset="1" stop-color="#e4a587"/></radialGradient> <radialGradient id="gBeyin" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#ffd3df"/><stop offset="1" stop-color="#f19bb3"/></radialGradient> <linearGradient id="gAkc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8b4b4"/><stop offset="1" stop-color="#e07a84"/></linearGradient> <radialGradient id="gKalp" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#ef6b73"/><stop offset="1" stop-color="#b3283a"/></radialGradient> <linearGradient id="gKaraciger" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c25b46"/><stop offset="1" stop-color="#8f3a2c"/></linearGradient> <radialGradient id="gMide" cx=".4" cy=".4" r=".8"><stop offset="0" stop-color="#ffc6a8"/><stop offset="1" stop-color="#ea9474"/></radialGradient> <linearGradient id="gPankreas" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8dd94"/><stop offset="1" stop-color="#e2b75c"/></linearGradient> <linearGradient id="gKas" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d66a6a"/><stop offset=".5" stop-color="#ec8f86"/><stop offset="1" stop-color="#cc5d60"/></linearGradient> <radialGradient id="gDalak" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#c4628a"/><stop offset="1" stop-color="#7d2f55"/></radialGradient> <radialGradient id="gBobrek" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#c45a4f"/><stop offset="1" stop-color="#86302b"/></radialGradient> <radialGradient id="gMesane" cx=".45" cy=".35" r=".8"><stop offset="0" stop-color="#fbe7a6"/><stop offset="1" stop-color="#e5b456"/></radialGradient> <filter id="fGolge" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#8a5a44" flood-opacity=".25"/></filter> </defs><g> <path d="M180 96 C172 96 166 98 165 104 C165 116 163 124 156 130 C140 136 114 136 102 148 C90 160 86 176 85 194 C82 232 78 266 74 300 C71 322 68 340 67 354 C60 366 56 382 61 396 C65 408 79 408 83 396 C86 384 88 370 90 356 C94 326 99 290 104 256 C107 226 112 204 122 186 C124 224 128 262 128 300 C127 330 118 350 118 374 C118 430 126 490 134 546 C136 560 137 572 135 584 C124 592 110 600 112 610 C114 618 130 619 152 617 C166 616 169 610 167 600 C165 590 165 578 166 562 C170 514 174 460 176 418 C177 412 183 412 184 418 C186 460 190 514 194 562 C195 578 195 590 193 600 C191 610 194 616 208 617 C230 619 246 618 248 610 C250 600 236 592 225 584 C223 572 224 560 226 546 C234 490 242 430 242 374 C242 350 233 330 232 300 C232 262 236 224 238 186 C248 204 253 226 256 256 C261 290 266 326 270 356 C272 370 274 384 277 396 C281 408 295 408 299 396 C304 382 300 366 293 354 C292 340 289 322 286 300 C282 266 278 232 275 194 C274 176 270 160 258 148 C246 136 220 136 204 130 C197 124 195 116 195 104 C194 98 188 96 180 96 Z" fill="#d99c80"/><path d="M180 18 C202 18 216 36 216 60 C216 84 202 104 180 104 C158 104 144 84 144 60 C144 36 158 18 180 18 Z" fill="#d99c80"/> </g> <path d="M180 96 C172 96 166 98 165 104 C165 116 163 124 156 130 C140 136 114 136 102 148 C90 160 86 176 85 194 C82 232 78 266 74 300 C71 322 68 340 67 354 C60 366 56 382 61 396 C65 408 79 408 83 396 C86 384 88 370 90 356 C94 326 99 290 104 256 C107 226 112 204 122 186 C124 224 128 262 128 300 C127 330 118 350 118 374 C118 430 126 490 134 546 C136 560 137 572 135 584 C124 592 110 600 112 610 C114 618 130 619 152 617 C166 616 169 610 167 600 C165 590 165 578 166 562 C170 514 174 460 176 418 C177 412 183 412 184 418 C186 460 190 514 194 562 C195 578 195 590 193 600 C191 610 194 616 208 617 C230 619 246 618 248 610 C250 600 236 592 225 584 C223 572 224 560 226 546 C234 490 242 430 242 374 C242 350 233 330 232 300 C232 262 236 224 238 186 C248 204 253 226 256 256 C261 290 266 326 270 356 C272 370 274 384 277 396 C281 408 295 408 299 396 C304 382 300 366 293 354 C292 340 289 322 286 300 C282 266 278 232 275 194 C274 176 270 160 258 148 C246 136 220 136 204 130 C197 124 195 116 195 104 C194 98 188 96 180 96 Z" fill="none" stroke="#c98a6e" stroke-width="2.4"/><path d="M180 18 C202 18 216 36 216 60 C216 84 202 104 180 104 C158 104 144 84 144 60 C144 36 158 18 180 18 Z" fill="none" stroke="#c98a6e" stroke-width="2.4"/> <path d="M180 96 C172 96 166 98 165 104 C165 116 163 124 156 130 C140 136 114 136 102 148 C90 160 86 176 85 194 C82 232 78 266 74 300 C71 322 68 340 67 354 C60 366 56 382 61 396 C65 408 79 408 83 396 C86 384 88 370 90 356 C94 326 99 290 104 256 C107 226 112 204 122 186 C124 224 128 262 128 300 C127 330 118 350 118 374 C118 430 126 490 134 546 C136 560 137 572 135 584 C124 592 110 600 112 610 C114 618 130 619 152 617 C166 616 169 610 167 600 C165 590 165 578 166 562 C170 514 174 460 176 418 C177 412 183 412 184 418 C186 460 190 514 194 562 C195 578 195 590 193 600 C191 610 194 616 208 617 C230 619 246 618 248 610 C250 600 236 592 225 584 C223 572 224 560 226 546 C234 490 242 430 242 374 C242 350 233 330 232 300 C232 262 236 224 238 186 C248 204 253 226 256 256 C261 290 266 326 270 356 C272 370 274 384 277 396 C281 408 295 408 299 396 C304 382 300 366 293 354 C292 340 289 322 286 300 C282 266 278 232 275 194 C274 176 270 160 258 148 C246 136 220 136 204 130 C197 124 195 116 195 104 C194 98 188 96 180 96 Z" fill="url(#gTen)"/><path d="M180 18 C202 18 216 36 216 60 C216 84 202 104 180 104 C158 104 144 84 144 60 C144 36 158 18 180 18 Z" fill="url(#gBas)"/> <ellipse cx="143" cy="64" rx="4" ry="9" fill="#f0bba0" stroke="#c98a6e" stroke-width="1.2"/><ellipse cx="217" cy="64" rx="4" ry="9" fill="#f0bba0" stroke="#c98a6e" stroke-width="1.2"/> <path d="M150 50 C148 30 166 18 180 18 C196 18 212 28 211 50 C206 36 196 28 180 28 C166 28 154 36 150 50 Z" fill="#6b4231" opacity=".0"/> <g id="organlar"> <path d="M180 26 C196 24 210 36 210 52 C211 62 204 66 196 64 C190 66 184 64 180 62 C176 64 170 66 164 64 C156 66 149 62 150 52 C150 36 164 24 180 26 Z" fill="url(#gBeyin)" stroke="#c76b84" stroke-width="1.2"/> <path d="M180 27 V62 M160 36 q6 4 4 10 q-4 6 2 10 M168 30 q-2 6 4 8 M200 36 q-6 4 -4 10 q4 6 -2 10 M192 30 q2 6 -4 8 M156 50 q6 -2 8 4 M204 50 q-6 -2 -8 4 M170 44 q4 4 0 8 M190 44 q-4 4 0 8" fill="none" stroke="#c76b84" stroke-width="1.3" stroke-linecap="round" opacity=".8"/> <g fill="#5a3527"><ellipse cx="166" cy="74" rx="3.6" ry="2.8"/><ellipse cx="194" cy="74" rx="3.6" ry="2.8"/></g> <path d="M160 68 q6 -3 12 0 M188 68 q6 -3 12 0" stroke="#a46a52" stroke-width="1.4" fill="none" stroke-linecap="round"/> <path d="M180 76 q-3 8 -1 10 q2 1 4 0" stroke="#c48868" stroke-width="1.3" fill="none" stroke-linecap="round"/> <path d="M170 92 Q180 99 190 92 Q180 96 170 92 Z" fill="#d36a6a" stroke="#b5545a" stroke-width="1"/> <path d="M130 140 C146 134 162 138 176 142 M230 140 C214 134 198 138 184 142" fill="none" stroke="#e8c3ad" stroke-width="4" stroke-linecap="round"/> <path d="M130 140 C146 134 162 138 176 142 M230 140 C214 134 198 138 184 142" fill="none" stroke="#c99a80" stroke-width="1" stroke-linecap="round"/> <path d="M166 104 C168 116 172 128 176 138 M194 104 C192 116 188 128 184 138" fill="none" stroke="#d9a088" stroke-width="1.4" opacity=".7"/> <path d="M190 200 C186 236 185 300 185 384 M185 384 L168 420 M185 384 L198 420" fill="none" stroke="#c43a48" stroke-width="4.5" stroke-linecap="round" opacity=".75"/> <path d="M176 196 C176 240 176 300 177 384 M177 384 L160 420 M177 384 L192 420" fill="none" stroke="#4a6fb5" stroke-width="4.5" stroke-linecap="round" opacity=".65"/> <path d="M175 100 V140" stroke="#e8a4a0" stroke-width="7" stroke-linecap="round"/> <path d="M175 104 V138" stroke="#f6c6c0" stroke-width="3" stroke-dasharray="1.6 2.4"/> <path d="M186 100 C187 140 190 200 196 268" fill="none" stroke="#e7a07f" stroke-width="5" stroke-linecap="round" opacity=".8"/> <path d="M168 140 C160 138 146 146 138 162 C128 184 124 220 126 246 C127 256 136 260 146 256 C158 250 168 246 172 238 C174 214 174 176 172 150 C171 144 170 140 168 140 Z" fill="url(#gAkc)" stroke="#b8505c" stroke-width="1.3"/> <path d="M 192 140 C 200 138 214 146 222 162 C 232 184 236 220 234 246 C 233 256 224 260 214 256 C 202 250 192 246 188 238 C 186 214 186 176 188 150 C 189 144 190 140 192 140 Z" fill="url(#gAkc)" stroke="#b8505c" stroke-width="1.3"/> <path d="M130 200 C146 196 160 186 170 176 M128 226 C146 222 160 214 172 206 M230 210 C214 204 200 194 190 184" fill="none" stroke="#b8505c" stroke-width="1" opacity=".55"/> <path d="M175 140 L166 156 L156 172 M166 156 L162 196 M156 172 L144 196 M162 196 L152 226 M162 196 L166 230 M185 140 L194 156 L204 172 M194 156 L198 196 M204 172 L216 196 M198 196 L208 226 M198 196 L194 230" fill="none" stroke="#f9d2d2" stroke-width="2" stroke-linecap="round" opacity=".85"/> <path d="M178 156 C160 150 140 154 128 166 M182 156 C200 150 220 154 232 166 M178 176 C158 170 138 176 126 190 M182 176 C202 170 222 176 234 190 M178 198 C158 192 138 200 125 214 M182 198 C202 192 222 200 235 214 M178 220 C160 216 140 224 126 238 M182 220 C200 216 220 224 234 238" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".28"/> <path d="M180 144 V236" stroke="#f3dccd" stroke-width="5" stroke-linecap="round" opacity=".5"/> <path d="M196 212 C190 196 168 200 172 220 C175 236 192 246 199 254 C206 244 220 234 220 220 C220 204 202 200 196 212 Z" fill="url(#gKalp)" stroke="#8e1f2b" stroke-width="1.3"/> <path d="M188 206 C186 194 192 186 202 186 C210 186 212 194 210 200" fill="none" stroke="#c43a48" stroke-width="5" stroke-linecap="round"/> <path d="M180 206 C178 196 180 188 186 184" fill="none" stroke="#4a6fb5" stroke-width="4" stroke-linecap="round"/> <path d="M186 222 C192 226 198 232 200 242" fill="none" stroke="#7a1824" stroke-width="1.2" opacity=".6"/> <path d="M124 258 C146 246 168 252 180 256 C192 252 214 246 236 258" fill="none" stroke="#c98a6e" stroke-width="1.6" opacity=".45"/> <path d="M124 270 C140 262 166 262 186 266 C194 268 194 276 188 282 C178 294 160 304 140 306 C128 307 120 300 120 288 C120 280 120 274 124 270 Z" fill="url(#gKaraciger)" stroke="#7d3326" stroke-width="1.3"/> <path d="M164 266 C160 280 156 292 148 304" fill="none" stroke="#7d3326" stroke-width="1" opacity=".5"/> <ellipse cx="163" cy="302" rx="5" ry="7" fill="#7fb04f" stroke="#4d7a2c" stroke-width="1"/> <path d="M196 266 C204 260 218 262 222 272 C226 284 222 298 212 304 C202 310 188 308 184 300 C182 294 188 290 194 292 C204 294 210 288 208 280 C206 274 198 274 196 266 Z" fill="url(#gMide)" stroke="#b5674f" stroke-width="1.3"/> <path d="M204 270 q8 6 14 6 M196 300 q10 4 18 -2" fill="none" stroke="#c9775d" stroke-width="1" opacity=".7"/> <path d="M228 264 C236 266 238 278 236 290 C234 302 228 310 222 308 C218 302 220 292 220 282 C220 272 222 264 228 264 Z" fill="url(#gDalak)" stroke="#6e2a4a" stroke-width="1.2"/> <path d="M140 308 C150 308 152 318 150 326 C149 330 146 330 146 334 C148 340 148 346 140 346 C131 346 128 336 128 326 C128 316 131 308 140 308 Z" fill="url(#gBobrek)" stroke="#6b2222" stroke-width="1.2"/> <path d="M 220 308 C 210 308 208 318 210 326 C 211 330 214 330 214 334 C 212 340 212 346 220 346 C 229 346 232 336 232 326 C 232 316 229 308 220 308 Z" fill="url(#gBobrek)" stroke="#6b2222" stroke-width="1.2"/> <path d="M146 336 C150 356 160 380 170 398 M214 336 C210 356 200 380 190 398" fill="none" stroke="#e3c46a" stroke-width="2.2" stroke-linecap="round"/> <path d="M150 324 H176 M210 324 H186" stroke="#c43a48" stroke-width="2" opacity=".7"/> <path d="M156 326 C164 318 180 318 196 320 C206 321 212 318 214 324 C216 330 208 334 198 333 C184 332 170 336 160 336 C154 336 150 332 156 326 Z" fill="url(#gPankreas)" stroke="#b48a3a" stroke-width="1.2"/> <path d="M160 327 q4 -3 8 0 t8 0 t8 0 t8 0 t8 0 t8 0" fill="none" stroke="#c49a4a" stroke-width="1" opacity=".7"/> <path d="M132 392 V356 Q132 346 142 346 H218 Q228 346 228 356 V390 Q228 396 222 396 H208" fill="none" stroke="#b9775a" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/> <path d="M132 392 V356 Q132 346 142 346 H218 Q228 346 228 356 V390 Q228 396 222 396 H208" fill="none" stroke="#d8977a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 3"/> <path d="M152 356 C160 350 170 360 178 354 C186 348 196 358 206 352 C214 350 214 362 206 364 C196 368 186 360 178 366 C170 372 160 362 152 368 C144 372 146 382 154 380 C162 378 170 386 180 382 C190 378 198 386 208 382" fill="none" stroke="#e48f8a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/> <path d="M152 356 C160 350 170 360 178 354 C186 348 196 358 206 352 C214 350 214 362 206 364 C196 368 186 360 178 366 C170 372 160 362 152 368 C144 372 146 382 154 380 C162 378 170 386 180 382 C190 378 198 386 208 382" fill="none" stroke="#f7c0b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/> <path d="M180 394 C191 394 198 399 198 405 C198 412 190 416 180 416 C170 416 162 412 162 405 C162 399 169 394 180 394 Z" fill="url(#gMesane)" stroke="#b8893a" stroke-width="1.2"/> <g id="kas-sol"><path d="M96 168 C86 196 84 230 92 252 C100 242 106 212 108 186 C106 176 102 170 96 168 Z" fill="url(#gKas)" stroke="#a8434a" stroke-width="1" opacity=".9"/> <path d="M84 272 C78 300 74 324 74 342 C80 336 88 312 94 282 Z" fill="url(#gKas)" stroke="#a8434a" stroke-width="1" opacity=".85"/> <path d="M94 178 C90 200 90 226 94 246 M100 178 C98 200 98 224 100 238 M82 290 C80 308 78 324 78 336" fill="none" stroke="#f2b2a8" stroke-width="1" opacity=".8"/> <path d="M64 392 v10 M70 396 v10 M76 396 v9 M82 392 v8 M88 372 l-4 8" stroke="#c48868" stroke-width="1.2" stroke-linecap="round"/></g> <g id="kas-bacak-sol"><path d="M128 424 C122 452 124 492 134 516 C144 522 158 520 164 512 C170 486 172 450 170 424 C158 418 140 418 128 424 Z" fill="url(#gKas)" stroke="#a8434a" stroke-width="1" opacity=".88"/> <path d="M136 430 C134 460 136 492 142 512 M148 426 C148 458 150 490 152 516 M160 428 C162 458 162 490 158 512" fill="none" stroke="#f2b2a8" stroke-width="1" opacity=".8"/> <ellipse cx="149" cy="532" rx="9" ry="6" fill="#f3d6c5" stroke="#d1a58f" stroke-width="1"/> <path d="M140 546 C138 560 140 572 144 580" fill="none" stroke="#d9a088" stroke-width="1.2" opacity=".7"/></g> <path d="M126 612 v-5 M134 614 v-6 M142 615 v-6 M150 615 v-6 M158 614 v-5" stroke="#c48868" stroke-width="1.1" stroke-linecap="round"/> <g id="k a s s o l"><path d="M 264 168 C 274 196 276 230 268 252 C 260 242 254 212 252 186 C 254 176 258 170 264 168 Z" fill="url(#gKas)" stroke="#a8434a" stroke-width="1" opacity=".9"/> <path d="M 276 272 C 282 300 286 324 286 342 C 280 336 272 312 266 282 Z" fill="url(#gKas)" stroke="#a8434a" stroke-width="1" opacity=".85"/> <path d="M 266 178 C 270 200 270 226 266 246 M 260 178 C 262 200 262 224 260 238 M 278 290 C 280 308 282 324 282 336" fill="none" stroke="#f2b2a8" stroke-width="1" opacity=".8"/> <path d="M 296 392 v 350 M 290 396 v 350 M 284 396 v 351 M 278 392 v 352 M 272 372 l 364 8" stroke="#c48868" stroke-width="1.2" stroke-linecap="round"/></g><g id="k a s b a c a k s o l"><path d="M 232 424 C 238 452 236 492 226 516 C 216 522 202 520 196 512 C 190 486 188 450 190 424 C 202 418 220 418 232 424 Z" fill="url(#gKas)" stroke="#a8434a" stroke-width="1" opacity=".88"/> <path d="M 224 430 C 226 460 224 492 218 512 M 212 426 C 212 458 210 490 208 516 M 200 428 C 198 458 198 490 202 512" fill="none" stroke="#f2b2a8" stroke-width="1" opacity=".8"/> <ellipse cx="211" cy="532" rx="9" ry="6" fill="#f3d6c5" stroke="#d1a58f" stroke-width="1"/> <path d="M 220 546 C 222 560 220 572 216 580" fill="none" stroke="#d9a088" stroke-width="1.2" opacity=".7"/></g><path d="M 234 612 v 365 M 226 614 v 366 M 218 615 v 366 M 210 615 v 366 M 202 614 v 365" stroke="#c48868" stroke-width="1.1" stroke-linecap="round"/> </g></svg></div>
+</div></header>
+
+<main>
+<section class="serit"><div class="ic">
+  <h2>Rolünü seç, organları kap</h2>
+  <p class="giris">900 soruluk oyunda dört rol insan vücudu haritasında yarışır. Bilgisayara karşı oynanır, internet gerekmez.</p>
+  <div class="roller">
+    <div class="rol"><svg viewBox="-1 -1 66 66" aria-hidden="true"><line x1="47.0" y1="32.0" x2="57.0" y2="32.0" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="58.0" cy="32.0" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="45.0" y1="39.5" x2="53.7" y2="44.5" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="54.5" cy="45.0" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="39.5" y1="45.0" x2="44.5" y2="53.7" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="45.0" cy="54.5" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="32.0" y1="47.0" x2="32.0" y2="57.0" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="32.0" cy="58.0" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="24.5" y1="45.0" x2="19.5" y2="53.7" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="19.0" cy="54.5" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="19.0" y1="39.5" x2="10.3" y2="44.5" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="9.5" cy="45.0" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="17.0" y1="32.0" x2="7.0" y2="32.0" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="6.0" cy="32.0" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="19.0" y1="24.5" x2="10.3" y2="19.5" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="9.5" cy="19.0" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="24.5" y1="19.0" x2="19.5" y2="10.3" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="19.0" cy="9.5" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="32.0" y1="17.0" x2="32.0" y2="7.0" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="32.0" cy="6.0" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="39.5" y1="19.0" x2="44.5" y2="10.3" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="45.0" cy="9.5" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><line x1="45.0" y1="24.5" x2="53.7" y2="19.5" stroke="#a01a24" stroke-width="3.2" stroke-linecap="round"/><circle cx="54.5" cy="19.0" r="4.2" fill="#ff8a8c" stroke="#a01a24" stroke-width="2"/><circle cx="32" cy="32" r="17" fill="#e5383b" stroke="#a01a24" stroke-width="3"/><g fill="#ffb3b4"><circle cx="26" cy="27" r="3.2"/><circle cx="37" cy="36" r="2.6"/><circle cx="30" cy="39" r="2"/><circle cx="39" cy="25" r="2"/></g></svg><h3>Virüs</h3><p>Hücreye girer, onun düzeneğiyle çoğalır.</p></div>
+    <div class="rol"><svg viewBox="-1 -1 66 66" aria-hidden="true"><g stroke="#9a6b00" fill="none" stroke-linecap="round"><path d="M50 32 q4 -7 8 0 t6 2" stroke-width="2.6"/><path d="M49 26 q5 -9 11 -6 M49 38 q5 9 11 6" stroke-width="2.2"/><path d="M14 20 l-2 -5 M22 20 l-2 -5 M30 20 l-2 -5 M38 20 l-2 -5 M14 44 l-2 5 M22 44 l-2 5 M30 44 l-2 5 M38 44 l-2 5" stroke-width="1.6"/><rect x="4" y="19" width="48" height="26" rx="13" fill="#f2b705" stroke-width="3"/><path d="M14 32 q4 -6 8 0 t8 0 t8 0" stroke-width="2.2"/></g></svg><h3>Bakteri</h3><p>Tek hücreli; hızlı bölünür, hızlı yayılır.</p></div>
+    <div class="rol"><svg viewBox="-1 -1 66 66" aria-hidden="true"><g stroke="#1f6b2c" stroke-linejoin="round"><path d="M24 38 q-1 12 -3 18 h22 q-2 -6 -3 -18 z" fill="#f3ead8" stroke-width="2.6"/><path d="M6 38 C6 18 18 8 32 8 C46 8 58 18 58 38 Z" fill="#3fa34d" stroke-width="3"/></g><g fill="#c9f0cf"><circle cx="22" cy="22" r="4.5"/><circle cx="38" cy="17" r="3.4"/><circle cx="46" cy="29" r="4"/><circle cx="31" cy="31" r="3"/><circle cx="15" cy="33" r="2.6"/></g></svg><h3>Mantar</h3><p>Maya hücreleri ve hiflerle yavaş ama kalıcı yerleşir.</p></div>
+    <div class="rol"><svg viewBox="-1 -1 66 66" aria-hidden="true"><g fill="none" stroke-linecap="round"><path d="M32 58 V36 M32 36 L13 13 M32 36 L51 13" stroke="#14509e" stroke-width="12"/><path d="M32 58 V36 M32 36 L13 13 M32 36 L51 13" stroke="#2f7de1" stroke-width="7"/><path d="M25 36 L8 18 M39 36 L56 18" stroke="#9cc4f5" stroke-width="3"/></g><g fill="#ffd23f" stroke="#14509e" stroke-width="2"><circle cx="13" cy="13" r="4.5"/><circle cx="51" cy="13" r="4.5"/></g></svg><h3>Savunma Hücreleri</h3><p>Vücudu korur, mikropların yerleştiği organları temizler.</p></div>
+  </div>
+</div></section>
+
+<section class="serit kur"><div class="ic">
+  <h2>Nasıl kurulur?</h2>
+  <div class="iki">
+    <div><h3>Android</h3><ol>
+      <li>İndirilen APK dosyasına dokun.</li>
+      <li>Telefon izin isterse tarayıcın için <b>Bu kaynaktan izin ver</b> seçeneğini aç.</li>
+      <li><b>Yükle</b>’ye bas.</li>
+    </ol></div>
+    <div><h3>Windows</h3><ol>
+      <li>İndirilen EXE dosyasına çift tıkla. Kurulum yok, oyun hemen açılır.</li>
+      <li>Windows uyarı gösterirse <b>Ek bilgi</b>’ye, sonra <b>Yine de çalıştır</b>’a bas.</li>
+    </ol></div>
+  </div>
+</div></section>
+</main>
+
+<footer class="serit son"><div class="ic">
+  <h2>Oyun GitHub’da</h2>
+  <p>Kodu incelemek ya da hata bildirmek için GitHub sayfasına git.</p>
+  <a class="git el" id="github" href="https://github.com/biologist966/rustbiyoloji2204">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+    GitHub’da aç
+  </a>
+</div></footer>
+
+<script>
+(function () {
+  // Sürümlerin okunduğu depo. Depo adı değişirse burası ve yukarıdaki üç bağlantı değişir.
+  var DEPO = 'biologist966/rustbiyoloji2204';
+  var KOK = 'https://github.com/' + DEPO + '/';
+  function el(id) { return document.getElementById(id); }
+
+  // Ziyaretçinin cihazına uyan düğmeyi öne al.
+  var ua = navigator.userAgent;
+  var cihaz = /Android/i.test(ua) ? 'apk' : /Windows NT/i.test(ua) ? 'exe' : '';
+  if (cihaz) {
+    el(cihaz).className += ' bu';
+    if (cihaz === 'exe') el('dugmeler').insertBefore(el('exe'), el('apk')); // tek sarı düğme üstte
+  } else if (/iPhone|iPad|Macintosh/i.test(ua)) {
+    el('uyari').textContent = 'iPhone, iPad ve Mac için sürüm yok. Oyunu Android ya da Windows cihazda açabilirsin.';
+  }
+
+  function bagla(id, dosyalar, tur) {
+    var uygun = dosyalar.filter(function (d) {
+      return d.name.slice(-4).toLowerCase() === '.' + id && d.browser_download_url.indexOf(KOK) === 0;
+    });
+    // Sabit adlı dosya varsa o, yoksa türü uyan ilk dosya.
+    var d = uygun.filter(function (x) { return x.name === 'CebimdekiBiyoloji.' + id; })[0] || uygun[0];
+    if (!d) return kapat(id, 'Bu sürümde henüz yok');
+    el(id).href = d.browser_download_url;
+    el(id).querySelector('small').textContent = tur + ', ' + (d.size / 1048576).toFixed(1).replace('.', ',') + ' MB';
+  }
+  function kapat(id, yazi) {
+    var a = el(id);
+    a.removeAttribute('href');
+    a.setAttribute('aria-disabled', 'true');
+    a.className = 'dugme yok';
+    a.querySelector('small').textContent = yazi;
+  }
+
+  // GitHub'daki son sürümü sor. Yanıt gelmezse düğmeler yukarıdaki sabit
+  // "releases/latest" bağlantılarıyla yine son sürümü indirir.
+  var x = new XMLHttpRequest();
+  x.open('GET', 'https://api.github.com/repos/' + DEPO + '/releases/latest');
+  x.timeout = 10000;
+  x.onload = function () {
+    if (x.status === 404) {
+      el('surum').textContent = 'İlk sürüm hazırlanıyor';
+      kapat('apk', 'Yakında burada');
+      kapat('exe', 'Yakında burada');
+      return;
+    }
+    if (x.status !== 200) return;
+    var s = JSON.parse(x.responseText);
+    var t = new Date(s.published_at);
+    var aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    el('surum').textContent = 'Son sürüm: ' + s.tag_name.replace(/^v/i, '') + ' (' + t.getDate() + ' ' + aylar[t.getMonth()] + ' ' + t.getFullYear() + ')';
+    bagla('apk', s.assets, 'Android 5.0 ve üstü');
+    bagla('exe', s.assets, 'Bilgisayar');
+  };
+  x.send();
+})();
+</script>
+</body>
+</html>
