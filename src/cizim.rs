@@ -8,6 +8,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, OnceLock};
 
 pub const HARITA_EN: f32 = 360.0;
 pub const HARITA_BOY: f32 = 640.0;
@@ -66,14 +67,22 @@ struct Doku {
     doku: TextureHandle,
 }
 
-pub struct Cizim {
-    beden: BedenDosyasi,
+/// Organların haritadaki yerleri; çizimlerden hesaplanır.
+struct Yerler {
     /// Haritadaki her noktanın bölgesi (dokunma için).
-    yerler: Vec<Option<u8>>,
-    kutular: [Rect; BOLGE_SAYISI],
+    bolge: Vec<Option<u8>>,
+    kutu: [Rect; BOLGE_SAYISI],
+}
+
+pub struct Cizim {
+    beden: Arc<BedenDosyasi>,
+    /// Açılışı bekletmemek için arka planda hesaplanır; erken gerekirse beklenir.
+    yerler: Arc<OnceLock<Yerler>>,
     dokular: HashMap<Resim, Doku>,
     /// Oyun için önceden hazırlanan organ resimleri ve hangi boy/roller için istendikleri.
     hazirlanan: Option<Receiver<(Resim, f32, ColorImage)>>,
+    /// Arka planda çizilen büyük resimler.
+    bekleyen: HashMap<Resim, (f32, Receiver<ColorImage>)>,
     istenen: (f32, Vec<Rol>),
 }
 
@@ -149,17 +158,36 @@ fn desen(r: Rol) -> String {
     format!(r#"<pattern id="p" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(18)"><rect width="24" height="24" fill="{ana}" fill-opacity=".6"/>{motif}</pattern>"#)
 }
 
-impl Cizim {
-    pub fn yeni() -> Self {
-        let beden: BedenDosyasi = serde_json::from_str(include_str!("../varlik/vucut.json")).expect("varlik/vucut.json okunamadı");
+impl BedenDosyasi {
+    fn alan(&self, id: Bolge) -> &str {
+        &self.d12.alan[BOLGELER[id].kimlik]
+    }
+
+    fn bolge_svg(&self, id: Bolge, kat: Kat) -> String {
+        let (govde, bas, alan) = (&self.govde, &self.bas, self.alan(id));
+        let ic = match kat {
+            Kat::Kenar => format!(r##"<path d="{alan}" fill="none" stroke="#ff7a45" stroke-width="5"/>"##),
+            Kat::Desen(_) => r#"<rect width="360" height="640" fill="url(#p)"/>"#.into(),
+            Kat::Beyaz => r##"<rect width="360" height="640" fill="#fff"/>"##.into(),
+        };
+        let desen = if let Kat::Desen(r) = kat { desen(r) } else { String::new() };
+        format!(r#"<defs><clipPath id="g"><path d="{govde}"/><path d="{bas}"/></clipPath><clipPath id="z"><path d="{alan}" clip-rule="evenodd"/></clipPath>{desen}</defs><g clip-path="url(#g)"><g clip-path="url(#z)">{ic}</g></g>"#)
+    }
+
+    /// Bulanık gölge çok yavaş çizilir ve bu boyda görünmez.
+    fn golgesiz(&self) -> String {
+        self.govde_svg.replace(r##" filter="url(#fGolge)""##, "")
+    }
+
+    fn yerler(&self) -> Yerler {
         let tam = Rect::from_min_size(pos2(0., 0.), vec2(HARITA_EN, HARITA_BOY));
-        let mut c = Cizim { beden, yerler: vec![None; EN * BOY], kutular: [tam; BOLGE_SAYISI], dokular: HashMap::new(), hazirlanan: None, istenen: (0.0, vec![]) };
-        // Bölgeler birbirinden bağımsız çizilir: çekirdeklere bölününce açılış hızlanır
-        let cizimler: Vec<_> = (0..BOLGE_SAYISI).map(|id| (id, svg(tam, &c.bolge_svg(id, Kat::Beyaz)))).collect();
+        let mut y = Yerler { bolge: vec![None; EN * BOY], kutu: [tam; BOLGE_SAYISI] };
+        // Bölgeler birbirinden bağımsız çizilir: çekirdeklere bölünür
+        let idler: Vec<Bolge> = (0..BOLGE_SAYISI).collect();
         let resimler: Vec<_> = std::thread::scope(|s| {
-            let isler: Vec<_> = cizimler
+            let isler: Vec<_> = idler
                 .chunks(BOLGE_SAYISI.div_ceil(4))
-                .map(|l| s.spawn(|| l.iter().map(|(id, x)| (*id, ciz(x, EN as u32, BOY as u32))).collect::<Vec<_>>()))
+                .map(|l| s.spawn(move || l.iter().map(|&id| (id, ciz(&svg(tam, &self.bolge_svg(id, Kat::Beyaz)), EN as u32, BOY as u32))).collect::<Vec<_>>()))
                 .collect();
             isler.into_iter().flat_map(|i| i.join().expect("bölge çizilemedi")).collect()
         });
@@ -170,13 +198,36 @@ impl Cizim {
                     kutu.extend_with(pos2((i % EN) as f32, (i / EN) as f32));
                 }
                 if px.alpha() > 127 {
-                    c.yerler[i] = Some(id as u8);
+                    y.bolge[i] = Some(id as u8);
                 }
             }
             // Kenarda saydam pay kalır: dalga çizilirken doku kenarı uzamaz
-            c.kutular[id] = Rect::from_min_max(kutu.min - vec2(3., 3.), kutu.max + vec2(4., 4.));
+            y.kutu[id] = Rect::from_min_max(kutu.min - vec2(3., 3.), kutu.max + vec2(4., 4.));
         }
+        y
+    }
+}
+
+impl Cizim {
+    pub fn yeni() -> Self {
+        let beden: BedenDosyasi = serde_json::from_str(include_str!("../varlik/vucut.json")).expect("varlik/vucut.json okunamadı");
+        let c = Cizim {
+            beden: Arc::new(beden),
+            yerler: Arc::default(),
+            dokular: HashMap::new(),
+            hazirlanan: None,
+            bekleyen: HashMap::new(),
+            istenen: (0.0, vec![]),
+        };
+        let (beden, yerler) = (c.beden.clone(), c.yerler.clone());
+        std::thread::spawn(move || {
+            yerler.get_or_init(|| beden.yerler());
+        });
         c
+    }
+
+    fn yerler(&self) -> &Yerler {
+        self.yerler.get_or_init(|| self.beden.yerler())
     }
 
     /// Haritadaki noktanın (360×640) bölgesi.
@@ -184,39 +235,24 @@ impl Cizim {
         if !(0.0..HARITA_EN).contains(&x) || !(0.0..HARITA_BOY).contains(&y) {
             return None;
         }
-        self.yerler[y as usize * EN + x as usize].map(|b| b as usize)
+        self.yerler().bolge[y as usize * EN + x as usize].map(|b| b as usize)
     }
 
     pub fn kutu(&self, id: Bolge) -> Rect {
-        self.kutular[id]
-    }
-
-    fn alan(&self, id: Bolge) -> &str {
-        &self.beden.d12.alan[BOLGELER[id].kimlik]
-    }
-
-    fn bolge_svg(&self, id: Bolge, kat: Kat) -> String {
-        let (govde, bas, alan) = (&self.beden.govde, &self.beden.bas, self.alan(id));
-        let ic = match kat {
-            Kat::Kenar => format!(r##"<path d="{alan}" fill="none" stroke="#ff7a45" stroke-width="5"/>"##),
-            Kat::Desen(_) => r#"<rect width="360" height="640" fill="url(#p)"/>"#.into(),
-            Kat::Beyaz => r##"<rect width="360" height="640" fill="#fff"/>"##.into(),
-        };
-        let desen = if let Kat::Desen(r) = kat { desen(r) } else { String::new() };
-        format!(r#"<defs><clipPath id="g"><path d="{govde}"/><path d="{bas}"/></clipPath><clipPath id="z"><path d="{alan}" clip-rule="evenodd"/></clipPath>{desen}</defs><g clip-path="url(#g)"><g clip-path="url(#z)">{ic}</g></g>"#)
+        self.yerler().kutu[id]
     }
 
     fn harita_svg(&self) -> String {
         let b = &self.beden;
         let (govde, bas) = (&b.govde, &b.bas);
-        let kenarlar: String = (0..BOLGE_SAYISI).map(|i| format!(r#"<path d="{}"/>"#, self.alan(i))).collect();
+        let kenarlar: String = (0..BOLGE_SAYISI).map(|i| format!(r#"<path d="{}"/>"#, b.alan(i))).collect();
         format!(
             r##"<defs>{}<clipPath id="cBody"><path d="{govde}"/><path d="{bas}"/></clipPath></defs>
             <g transform="translate(0 5)" fill="#8a5a44" opacity=".1"><path d="{govde}"/><path d="{bas}"/></g>{}
             <g clip-path="url(#cBody)">{}<g fill="none" stroke="#b07a60" stroke-width="1.2" stroke-dasharray="3 3" opacity=".55">{kenarlar}</g></g>
             <g fill="none" stroke="#c98a6e" stroke-width="2.4"><path d="{govde}"/><path d="{bas}"/></g>"##,
             b.defs,
-            b.govde_svg.replace(r##" filter="url(#fGolge)""##, ""),
+            b.golgesiz(),
             b.organ
         )
     }
@@ -227,9 +263,9 @@ impl Cizim {
             // Virüsün dikenleri 64'lük karenin biraz dışına taşar
             Resim::Rol(r) => (kare(64.).expand(1.), rol_svg(r)),
             Resim::Simge(ic, renk) => (kare(24.), format!(r#"<g fill="none" stroke="{0}" color="{0}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">{ic}</g>"#, hex(renk))),
-            Resim::Vitrin => (Rect::from_min_size(pos2(50., 8.), vec2(260., 330.)), format!("<defs>{}</defs>{}{}", self.beden.defs, self.beden.govde_svg, self.beden.organ)),
+            Resim::Vitrin => (Rect::from_min_size(pos2(50., 8.), vec2(260., 330.)), format!("<defs>{}</defs>{}{}", self.beden.defs, self.beden.golgesiz(), self.beden.organ)),
             Resim::Harita => (Rect::from_min_size(pos2(0., 0.), vec2(HARITA_EN, HARITA_BOY)), self.harita_svg()),
-            Resim::Bolge(id, kat) => (self.kutular[id], self.bolge_svg(id, kat)),
+            Resim::Bolge(id, kat) => (self.yerler().kutu[id], self.beden.bolge_svg(id, kat)),
         }
     }
 
@@ -273,6 +309,30 @@ impl Cizim {
         let id = doku.id();
         self.dokular.insert(r, Doku { olcek, doku });
         id
+    }
+
+    /// Büyük resimler için: hazır değilse arka planda çizilir ve o sırada eski boyu ya da `None` döner.
+    pub fn doku_arkada(&mut self, ctx: &egui::Context, r: Resim, olcek: f32) -> Option<TextureId> {
+        let uygun = |o: f32| olcek <= o * 1.01 && olcek > o * 0.45;
+        if let Some((o, al)) = self.bekleyen.get(&r) {
+            let o = *o;
+            if let Ok(resim) = al.try_recv() {
+                self.bekleyen.remove(&r);
+                self.yukle(ctx, r, o, resim);
+            }
+        } else if !self.dokular.get(&r).is_some_and(|d| uygun(d.olcek)) {
+            let olcek = yuvarla(olcek);
+            let (kutu, ic) = self.icerik(r);
+            let sinir = ctx.input(|i| i.max_texture_side) as f32;
+            let (gonder, al) = channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = gonder.send(resme_cevir(kutu, &ic, olcek, sinir));
+                ctx.request_repaint();
+            });
+            self.bekleyen.insert(r, (olcek, al));
+        }
+        self.dokular.get(&r).map(|d| d.doku.id())
     }
 
     /// `olcek`: çizim birimi başına ekran pikseli. Pencere büyüyünce yeniden çizilir.

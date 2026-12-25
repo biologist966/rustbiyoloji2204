@@ -191,10 +191,11 @@ impl Uygulama {
         let alcak = boy < 400.0;
         let ust = r.top() + if alcak { 118.0 } else { 140.0 };
         let boy_goster = r.bottom() - ust;
-        let doku = self.cizim.doku(ui.ctx(), Resim::Vitrin, govde_en / 260.0 * ui.pixels_per_point());
         let govde_boy = govde_en * 330.0 / 260.0;
         let oran = (boy_goster / govde_boy).min(1.0);
-        p.image(doku, Rect::from_min_size(pos2(r.center().x - govde_en / 2.0, ust), vec2(govde_en, govde_boy * oran)), Rect::from_min_max(pos2(0., 0.), pos2(1., oran)), BEYAZ);
+        if let Some(doku) = self.cizim.doku_arkada(ui.ctx(), Resim::Vitrin, govde_en / 260.0 * ui.pixels_per_point()) {
+            p.image(doku, Rect::from_min_size(pos2(r.center().x - govde_en / 2.0, ust), vec2(govde_en, govde_boy * oran)), Rect::from_min_max(pos2(0., 0.), pos2(1., oran)), BEYAZ);
+        }
         let t = ui.input(|i| i.time) as f32;
         let (y1, y2, yaricap) = if alcak { (0.56, 0.84, 31.0) } else { (0.46, 0.76, 36.0) };
         for (i, (x, y)) in [(0.13, y1), (0.87, y1), (0.13, y2), (0.87, y2)].into_iter().enumerate() {
@@ -712,7 +713,10 @@ impl eframe::App for Uygulama {
             p.rect_filled(tam.with_max_y(ic.top()), 0, MUREKKEP);
         }
         if koyu.1 {
+            // Yatay telefonda gezinme düğmeleri yandadır
             p.rect_filled(tam.with_min_y(ic.bottom()), 0, MUREKKEP);
+            p.rect_filled(tam.with_max_x(ic.left()), 0, MUREKKEP);
+            p.rect_filled(tam.with_min_x(ic.right()), 0, MUREKKEP);
         }
 
         // egui'nin kök alanı bütün ekrandır; oyun yalnızca örtülmeyen kısma çizilir

@@ -227,7 +227,9 @@ impl Masa {
         let durum = self.y.durum().clone();
 
         c.hazirla(ui.ctx(), k * ui.pixels_per_point(), &durum.oyuncular);
-        resim(&p, c, Resim::Harita, yer, HARITA_EN, BEYAZ);
+        if let Some(doku) = c.doku_arkada(ui.ctx(), Resim::Harita, k * ui.pixels_per_point()) {
+            p.image(doku, yer, Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)), BEYAZ);
+        }
         let bolge = |c: &mut Cizim, id: Bolge, kat: Kat, renk: Color32| {
             let kutu = c.kutu(id);
             resim(&p, c, Resim::Bolge(id, kat), d.kutu(kutu), kutu.width(), renk);

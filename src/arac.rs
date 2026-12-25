@@ -258,7 +258,9 @@ pub fn pencere<R>(ctx: &Context, ad: &str, ic: impl FnOnce(&mut Ui) -> R) -> R {
             if alcak {
                 ui.spacing_mut().item_spacing.y = 4.0;
             }
-            ScrollArea::vertical().max_height(ekran.height() - 2.0 * pay as f32 - 20.0).show(ui, ic).inner
+            // egui kartın bir önceki boyunu hatırlar; en az boy verilmezse uzayan içerik kesik kalır
+            let boy = ekran.height() - 2.0 * pay as f32 - 20.0;
+            ScrollArea::vertical().max_height(boy).min_scrolled_height(boy).show(ui, ic).inner
         })
         .inner
 }
