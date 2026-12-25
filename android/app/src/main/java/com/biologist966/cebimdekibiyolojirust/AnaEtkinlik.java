@@ -2,6 +2,7 @@ package com.biologist966.cebimdekibiyolojirust;
 
 import android.app.NativeActivity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.media.AudioAttributes;
@@ -15,6 +16,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
@@ -59,6 +61,13 @@ public class AnaEtkinlik extends NativeActivity {
         View kok = getWindow().getDecorView();
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
+            // Temadaki ayar NativeActivity'de yeni Android'e ulaşmıyor: açık zeminde koyu simge istenir
+            WindowInsetsController cubuklar = getWindow().getInsetsController();
+            if (cubuklar != null) {
+                int koyu = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                cubuklar.setSystemBarsAppearance(koyu, koyu);
+            }
         } else {
             kok.setSystemUiVisibility(kok.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -117,6 +126,12 @@ public class AnaEtkinlik extends NativeActivity {
         sesleriBirak();
         // Rust olay döngüsü süreç başına bir kez kurulabilir ve kapanmayı beklemez:
         // süreç bırakılırsa ekran donar. Ayar ve rekorlar değiştikleri an yazıldığı için kayıp olmaz.
+        if (isChangingConfigurations()) {
+            // Bildirimde sayılmayan bir ayar değişti, Android ekranı yeniden kuruyor: oyun kaybolmasın
+            startActivity(new Intent(this, YenidenAc.class)
+                    .putExtra(YenidenAc.SUREC, Process.myPid())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
         Process.killProcess(Process.myPid());
         super.onDestroy();
     }

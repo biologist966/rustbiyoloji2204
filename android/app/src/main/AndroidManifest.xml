@@ -30,7 +30,7 @@
 
         <activity
             android:name=".AnaEtkinlik"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|navigation|touchscreen|uiMode|locale|layoutDirection|colorMode|grammaticalGender|mcc|mnc"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|assetsPaths|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|navigation|touchscreen|uiMode|locale|layoutDirection|colorMode|grammaticalGender|mcc|mnc"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="fullUser">
@@ -40,5 +40,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Android oyunun ekranını yeniden kurmak isterse oyunu temiz süreçte açar -->
+        <activity
+            android:name=".YenidenAc"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":yeniden"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>
