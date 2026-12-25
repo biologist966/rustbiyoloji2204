@@ -7,6 +7,7 @@ use resvg::{tiny_skia, usvg};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt::Write;
+use std::sync::mpsc::{Receiver, channel};
 
 pub const HARITA_EN: f32 = 360.0;
 pub const HARITA_BOY: f32 = 640.0;
@@ -44,6 +45,11 @@ pub enum Kat {
     Kenar,
 }
 
+impl Kat {
+    /// Organ katmanlarının en büyük çözünürlüğü: bellek dolmasın.
+    const EN_COK: f32 = 2.5;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Resim {
     Rol(Rol),
@@ -66,6 +72,9 @@ pub struct Cizim {
     yerler: Vec<Option<u8>>,
     kutular: [Rect; BOLGE_SAYISI],
     dokular: HashMap<Resim, Doku>,
+    /// Oyun için önceden hazırlanan organ resimleri ve hangi boy/roller için istendikleri.
+    hazirlanan: Option<Receiver<(Resim, f32, ColorImage)>>,
+    istenen: (f32, Vec<Rol>),
 }
 
 fn hex(r: u32) -> String {
@@ -78,6 +87,17 @@ fn ciz(svg: &str, en: u32, boy: u32) -> tiny_skia::Pixmap {
     let t = tiny_skia::Transform::from_scale(en as f32 / agac.size().width(), boy as f32 / agac.size().height());
     resvg::render(&agac, t, &mut p.as_mut());
     p
+}
+
+fn resme_cevir(kutu: Rect, ic: &str, olcek: f32, sinir: f32) -> ColorImage {
+    let px = |x: f32| (x * olcek).round().clamp(1.0, sinir) as u32;
+    let p = ciz(&svg(kutu, ic), px(kutu.width()), px(kutu.height()));
+    ColorImage::from_rgba_premultiplied([p.width() as usize, p.height() as usize], p.data())
+}
+
+/// Boy ufak adımlarla yuvarlanır: pencere sürüklenirken her karede yeniden çizilmez.
+fn yuvarla(olcek: f32) -> f32 {
+    (olcek * 5.0).ceil() / 5.0
 }
 
 fn svg(kutu: Rect, ic: &str) -> String {
@@ -133,9 +153,17 @@ impl Cizim {
     pub fn yeni() -> Self {
         let beden: BedenDosyasi = serde_json::from_str(include_str!("../varlik/vucut.json")).expect("varlik/vucut.json okunamadı");
         let tam = Rect::from_min_size(pos2(0., 0.), vec2(HARITA_EN, HARITA_BOY));
-        let mut c = Cizim { beden, yerler: vec![None; EN * BOY], kutular: [tam; BOLGE_SAYISI], dokular: HashMap::new() };
-        for id in 0..BOLGE_SAYISI {
-            let p = ciz(&svg(tam, &c.bolge_svg(id, Kat::Beyaz)), EN as u32, BOY as u32);
+        let mut c = Cizim { beden, yerler: vec![None; EN * BOY], kutular: [tam; BOLGE_SAYISI], dokular: HashMap::new(), hazirlanan: None, istenen: (0.0, vec![]) };
+        // Bölgeler birbirinden bağımsız çizilir: çekirdeklere bölününce açılış hızlanır
+        let cizimler: Vec<_> = (0..BOLGE_SAYISI).map(|id| (id, svg(tam, &c.bolge_svg(id, Kat::Beyaz)))).collect();
+        let resimler: Vec<_> = std::thread::scope(|s| {
+            let isler: Vec<_> = cizimler
+                .chunks(BOLGE_SAYISI.div_ceil(4))
+                .map(|l| s.spawn(|| l.iter().map(|(id, x)| (*id, ciz(x, EN as u32, BOY as u32))).collect::<Vec<_>>()))
+                .collect();
+            isler.into_iter().flat_map(|i| i.join().expect("bölge çizilemedi")).collect()
+        });
+        for (id, p) in resimler {
             let mut kutu = Rect::NOTHING;
             for (i, px) in p.pixels().iter().enumerate() {
                 if px.alpha() > 0 {
@@ -205,25 +233,61 @@ impl Cizim {
         }
     }
 
+    /// Oyunda gerekecek organ resimlerini arka planda çizer; organ el değiştirirken takılma olmaz.
+    /// Her karede çağrılabilir. `roller`: bu oyundaki roller.
+    pub fn hazirla(&mut self, ctx: &egui::Context, olcek: f32, roller: &[Rol]) {
+        let olcek = yuvarla(olcek.min(Kat::EN_COK));
+        if self.istenen.0 != olcek || self.istenen.1 != roller {
+            self.istenen = (olcek, roller.to_vec());
+            let katlar = roller.iter().map(|&r| Kat::Desen(r)).chain([Kat::Beyaz, Kat::Kenar]);
+            let isler: Vec<_> = katlar
+                .flat_map(|k| (0..BOLGE_SAYISI).map(move |id| Resim::Bolge(id, k)))
+                .filter(|r| self.dokular.get(r).is_none_or(|d| d.olcek < olcek))
+                .map(|r| (r, self.icerik(r)))
+                .collect();
+            let sinir = ctx.input(|i| i.max_texture_side) as f32;
+            let (gonder, al) = channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                for (r, (kutu, ic)) in isler {
+                    // Alıcı yoksa (boy yine değişti) bu iş boşunadır
+                    if gonder.send((r, olcek, resme_cevir(kutu, &ic, olcek, sinir))).is_err() {
+                        return;
+                    }
+                }
+                ctx.request_repaint();
+            });
+            self.hazirlanan = Some(al);
+        }
+        // Ekran kartına karede en çok iki resim gönderilir
+        for _ in 0..2 {
+            let Some(Ok((r, olcek, resim))) = self.hazirlanan.as_ref().map(|h| h.try_recv()) else { break };
+            if self.dokular.get(&r).is_none_or(|d| d.olcek < olcek) {
+                self.yukle(ctx, r, olcek, resim);
+            }
+        }
+    }
+
+    fn yukle(&mut self, ctx: &egui::Context, r: Resim, olcek: f32, resim: ColorImage) -> TextureId {
+        let doku = ctx.load_texture(format!("{r:?}"), resim, TextureOptions::LINEAR);
+        let id = doku.id();
+        self.dokular.insert(r, Doku { olcek, doku });
+        id
+    }
+
     /// `olcek`: çizim birimi başına ekran pikseli. Pencere büyüyünce yeniden çizilir.
     pub fn doku(&mut self, ctx: &egui::Context, r: Resim, olcek: f32) -> TextureId {
+        let olcek = if matches!(r, Resim::Bolge(..)) { olcek.min(Kat::EN_COK) } else { olcek };
         if let Some(d) = self.dokular.get(&r)
             && olcek <= d.olcek * 1.01
             && olcek > d.olcek * 0.45
         {
             return d.doku.id();
         }
-        // Boy ufak adımlarla yuvarlanır: pencere sürüklenirken her karede yeniden çizilmez
-        let olcek = (olcek * 5.0).ceil() / 5.0;
+        let olcek = yuvarla(olcek);
         let (kutu, ic) = self.icerik(r);
         let sinir = ctx.input(|i| i.max_texture_side) as f32;
-        let px = |x: f32| (x * olcek).round().clamp(1.0, sinir) as u32;
-        let p = ciz(&svg(kutu, &ic), px(kutu.width()), px(kutu.height()));
-        let resim = ColorImage::from_rgba_premultiplied([p.width() as usize, p.height() as usize], p.data());
-        let doku = ctx.load_texture(format!("{r:?}"), resim, TextureOptions::LINEAR);
-        let id = doku.id();
-        self.dokular.insert(r, Doku { olcek, doku });
-        id
+        self.yukle(ctx, r, olcek, resme_cevir(kutu, &ic, olcek, sinir))
     }
 }
 

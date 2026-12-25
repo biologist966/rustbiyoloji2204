@@ -7,17 +7,19 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SesAyari {
     pub muzik: bool,
     pub efekt: bool,
+    /// Yalnızca telefonda.
+    pub titresim: bool,
     pub seviye: f32,
 }
 
 impl Default for SesAyari {
     fn default() -> Self {
-        SesAyari { muzik: true, efekt: true, seviye: 0.45 }
+        SesAyari { muzik: true, efekt: true, titresim: true, seviye: 0.45 }
     }
 }
 
@@ -72,6 +74,12 @@ pub struct Kayit {
     pub gunluk: BTreeMap<String, BTreeMap<u8, u32>>,
 }
 
+#[cfg(target_os = "android")]
+fn dosya() -> Option<PathBuf> {
+    Some(crate::telefon::klasor()?.join("kayit.json"))
+}
+
+#[cfg(not(target_os = "android"))]
 fn dosya() -> Option<PathBuf> {
     let d = directories::ProjectDirs::from("com", "biologist966", "CebimdekiBiyolojiRust")?;
     Some(d.data_dir().join("kayit.json"))

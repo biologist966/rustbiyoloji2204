@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- İnternet izni yoktur: oyun tamamen telefonda çalışır -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+    <!-- Dokunmatik ekranı olmayan cihazlarda (Chromebook, TV) da kurulabilsin -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <supports-screens
+        android:smallScreens="true"
+        android:normalScreens="true"
+        android:largeScreens="true"
+        android:xlargeScreens="true"
+        android:resizeable="true" />
+
+    <application
+        android:allowBackup="false"
+        android:appCategory="game"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:resizeableActivity="true"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Tema">
+
+        <!-- Eski telefonlarda (Android 8 öncesi) çok uzun ekranlarda siyah şerit kalmasın -->
+        <meta-data android:name="android.max_aspect" android:value="2.7" />
+
+        <activity
+            android:name=".AnaEtkinlik"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|navigation|touchscreen|uiMode|locale|layoutDirection|colorMode|grammaticalGender|mcc|mnc"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="fullUser">
+            <meta-data android:name="android.app.lib_name" android:value="cebimdeki" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

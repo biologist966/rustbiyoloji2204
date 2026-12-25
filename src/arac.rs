@@ -18,6 +18,15 @@ pub const DOGRU: Color32 = Color32::from_rgb(0x3a, 0x9d, 0x5d);
 pub const YANLIS: Color32 = Color32::from_rgb(0xd9, 0x53, 0x4f);
 pub const BEYAZ: Color32 = Color32::WHITE;
 
+/// Geniş yerleşim (yan yana iki sütun): bilgisayar, tablet, yatay tutulan telefon.
+pub fn genis_mi(alan: Vec2) -> bool {
+    alan.x >= 900.0 || alan.x >= 560.0 && alan.x > alan.y * 1.15
+}
+/// Yatay telefon gibi alçak ekran: boş yer bırakılmaz.
+pub fn alcak_mi(alan: Vec2) -> bool {
+    alan.y < 520.0
+}
+
 pub fn renk(h: u32) -> Color32 {
     Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)
 }
@@ -39,14 +48,15 @@ pub fn kalin(boy: f32) -> FontId {
 
 pub fn bicim_kur(ctx: &Context) {
     let mut f = FontDefinitions::default();
-    let yedek = f.families[&FontFamily::Proportional].clone();
+    let mut yedek = f.families[&FontFamily::Proportional].clone();
+    yedek.extend(f.families[&FontFamily::Monospace].iter().cloned());
     for (ad, aile, veri) in [
         ("PatrickHand", FontFamily::Name("el".into()), &include_bytes!("../varlik/PatrickHand.ttf")[..]),
         ("LiberationSans", FontFamily::Proportional, &include_bytes!("../varlik/LiberationSans-Regular.ttf")[..]),
         ("LiberationSansBold", FontFamily::Name("kalin".into()), &include_bytes!("../varlik/LiberationSans-Bold.ttf")[..]),
     ] {
         f.font_data.insert(ad.into(), Arc::new(FontData::from_static(veri)));
-        // Yazı tipinde olmayan işaretler (₂, ⁺, ✓) egui'nin hazır yazı tiplerinden gelir
+        // Yazı tipinde olmayan işaretler (₂, ⁺) egui'nin hazır yazı tiplerinden gelir
         let mut l = vec![ad.to_string()];
         l.extend(yedek.iter().cloned());
         f.families.insert(aile, l);
@@ -222,13 +232,33 @@ pub fn izgara<T>(ui: &mut Ui, sutun: usize, l: &[T], mut ciz: impl FnMut(&mut Ui
 /// Ortada beyaz kart; arkası kararır.
 pub fn pencere<R>(ctx: &Context, ad: &str, ic: impl FnOnce(&mut Ui) -> R) -> R {
     let ekran = ctx.content_rect();
-    let en = (ekran.width() - 40.0).min(400.0);
+    let alcak = alcak_mi(ekran.size());
+    let en = (ekran.width() - 40.0).min(if alcak { 560.0 } else { 400.0 });
+    let pay = if alcak { 14 } else { 20 };
+    let perde = Color32::from_rgba_unmultiplied(0x4a, 0x2c, 0x1f, 90);
     Modal::new(Id::unique(ad))
-        .backdrop_color(Color32::from_rgba_unmultiplied(0x4a, 0x2c, 0x1f, 90))
-        .frame(Frame::new().fill(KART).corner_radius(22).inner_margin(20).shadow(Shadow { offset: [0, 6], blur: 0, spread: 0, color: CIZGI }))
+        .backdrop_color(perde)
+        .frame(Frame::new().fill(KART).corner_radius(22).inner_margin(pay).shadow(Shadow { offset: [0, 6], blur: 0, spread: 0, color: CIZGI }))
         .show(ctx, |ui| {
-            ui.set_width(en - 40.0);
-            ScrollArea::vertical().max_height(ekran.height() - 80.0).show(ui, ic).inner
+            // egui yalnızca örtülmeyen alanı karartır; çentik ve sistem çubuklarının altı ayrıca boyanır
+            let tam = ctx.viewport_rect();
+            let mut p = ui.painter().clone();
+            p.set_clip_rect(tam);
+            for r in [
+                tam.with_max_y(ekran.top()),
+                tam.with_min_y(ekran.bottom()),
+                Rect::from_x_y_ranges(tam.left()..=ekran.left(), ekran.y_range()),
+                Rect::from_x_y_ranges(ekran.right()..=tam.right(), ekran.y_range()),
+            ] {
+                if r.is_positive() {
+                    p.rect_filled(r, 0, perde);
+                }
+            }
+            ui.set_width(en - 2.0 * pay as f32);
+            if alcak {
+                ui.spacing_mut().item_spacing.y = 4.0;
+            }
+            ScrollArea::vertical().max_height(ekran.height() - 2.0 * pay as f32 - 20.0).show(ui, ic).inner
         })
         .inner
 }
@@ -288,4 +318,26 @@ pub fn anahtar(ui: &mut Ui, t: &str, acik: &mut bool) -> bool {
         p.rect_stroke(k.expand(2.0), 15, Stroke::new(2.0, VURGU), StrokeKind::Outside);
     }
     r.clicked()
+}
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+
+    #[test]
+    fn sorulardaki_her_isaret_yazilabilir() {
+        let ctx = Context::default();
+        bicim_kur(&ctx);
+        ctx.begin_pass(RawInput::default());
+        let metin: String = crate::sorular::havuz()
+            .iter()
+            .flat_map(|q| [&q.soru, &q.aciklama, &q.konu, &q.kaynak].into_iter().chain(&q.secenekler))
+            .fold("₂⁺·".to_string(), |a, x| a + x);
+        let harfler: std::collections::BTreeSet<char> = metin.chars().filter(|c| !c.is_control()).collect();
+        for yazi in [el(16.0), duz(16.0), kalin(16.0)] {
+            let eksik: Vec<char> = harfler.iter().copied().filter(|&c| !ctx.fonts_mut(|f| f.has_glyph(&yazi, c))).collect();
+            assert!(eksik.is_empty(), "{yazi:?}: {eksik:?}");
+        }
+        ctx.end_pass().drop_without_applying_deltas();
+    }
 }

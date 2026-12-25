@@ -1,10 +1,5 @@
 //! Müzik ve ses efektleri. Hepsi kodla üretilir; ses dosyası yoktur.
 
-use rodio::buffer::SamplesBuffer;
-use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
-use std::num::NonZero;
-use std::sync::mpsc::{Receiver, channel};
-
 const SR: u32 = 22050;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +11,11 @@ pub enum Tur {
     Tik,
     Sira,
     Kazan,
+}
+
+impl Tur {
+    #[cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
+    const HEPSI: [Tur; 7] = [Tur::Dogru, Tur::Yanlis, Tur::Yerles, Tur::Vurus, Tur::Tik, Tur::Sira, Tur::Kazan];
 }
 
 #[derive(Clone, Copy)]
@@ -130,52 +130,154 @@ fn efekt_uret(t: Tur) -> Vec<f32> {
     k.bitir(0.7)
 }
 
-fn kaynak(veri: Vec<f32>) -> SamplesBuffer {
-    SamplesBuffer::new(NonZero::<u16>::MIN, NonZero::new(SR).unwrap(), veri)
+pub use cikis::Ses;
+
+/// Bilgisayar: ses kartına doğrudan yazar. Ses aygıtı yoksa oyun sessiz çalışır.
+#[cfg(not(target_os = "android"))]
+mod cikis {
+    use super::*;
+    use crate::kayit::SesAyari;
+    use rodio::buffer::SamplesBuffer;
+    use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
+    use std::num::NonZero;
+    use std::sync::mpsc::{Receiver, channel};
+
+    fn kaynak(veri: Vec<f32>) -> SamplesBuffer {
+        SamplesBuffer::new(NonZero::<u16>::MIN, NonZero::new(SR).unwrap(), veri)
+    }
+
+    pub struct Ses {
+        akis: Option<MixerDeviceSink>,
+        muzik: Option<Player>,
+        uretilen: Receiver<Vec<f32>>,
+        efekt_acik: bool,
+    }
+
+    impl Ses {
+        pub fn yeni() -> Self {
+            let akis = DeviceSinkBuilder::open_default_sink().ok().map(|mut a| {
+                a.log_on_drop(false);
+                a
+            });
+            // Müzik arka planda üretilir, açılış beklemez
+            let (gonder, uretilen) = channel();
+            if akis.is_some() {
+                std::thread::spawn(move || gonder.send(muzik_uret()));
+            }
+            Ses { akis, muzik: None, uretilen, efekt_acik: true }
+        }
+
+        /// Her karede çağrılır: hazır olan müziği başlatır, ayarları uygular.
+        pub fn guncelle(&mut self, a: &SesAyari) {
+            self.efekt_acik = a.efekt;
+            if let (Some(akis), Ok(veri)) = (&self.akis, self.uretilen.try_recv()) {
+                let s = Player::connect_new(akis.mixer());
+                s.append(kaynak(veri).repeat_infinite());
+                self.muzik = Some(s);
+            }
+            if let Some(m) = &self.muzik {
+                m.set_volume(a.seviye);
+                if a.muzik { m.play() } else { m.pause() }
+            }
+        }
+
+        pub fn cal(&self, t: Tur) {
+            if let (true, Some(akis)) = (self.efekt_acik, &self.akis) {
+                akis.mixer().add(kaynak(efekt_uret(t)).amplify(0.8));
+            }
+        }
+    }
 }
 
-/// Ses aygıtı yoksa oyun sessiz çalışır.
-pub struct Ses {
-    akis: Option<MixerDeviceSink>,
-    muzik: Option<Player>,
-    uretilen: Receiver<Vec<f32>>,
-    pub muzik_acik: bool,
-    pub efekt_acik: bool,
-    pub seviye: f32,
+/// Android: sesler bir kez dosyaya yazılır, telefonun kendi oynatıcısı çalar (`AnaEtkinlik.java`).
+/// Böylece eski telefonlarda da çalışır ve arama gelince susar.
+#[cfg(target_os = "android")]
+mod cikis {
+    use super::*;
+    use crate::kayit::SesAyari;
+    use crate::telefon;
+    use std::path::Path;
+
+    /// Üretilen sesler değişirse artırılır; eski dosyalar yeniden yazılır.
+    const SURUM: &str = "ses-1";
+
+    fn dosyalari_yaz(klasor: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(klasor)?;
+        let yaz = |ad: String, uret: &dyn Fn() -> Vec<f32>| -> std::io::Result<()> {
+            let yol = klasor.join(ad);
+            if !yol.exists() {
+                // Yarım kalan dosya hazır sanılmasın: önce geçici ada yazılır
+                let gecici = yol.with_extension("tmp");
+                std::fs::write(&gecici, wav(&uret()))?;
+                std::fs::rename(gecici, yol)?;
+            }
+            Ok(())
+        };
+        for (i, t) in Tur::HEPSI.into_iter().enumerate() {
+            yaz(format!("{i}.wav"), &|| efekt_uret(t))?;
+        }
+        yaz("muzik.wav".into(), &muzik_uret)
+    }
+
+    pub struct Ses {
+        ayar: Option<SesAyari>,
+    }
+
+    impl Ses {
+        pub fn yeni() -> Self {
+            std::thread::spawn(|| {
+                let Some(k) = telefon::klasor().map(|k| k.join(SURUM)) else { return };
+                match dosyalari_yaz(&k) {
+                    Ok(()) => telefon::sesler_hazir(&k),
+                    Err(e) => eprintln!("Sesler yazılamadı: {e}"),
+                }
+            });
+            Ses { ayar: None }
+        }
+
+        pub fn guncelle(&mut self, a: &SesAyari) {
+            if self.ayar.as_ref() != Some(a) {
+                telefon::muzik(a.muzik, a.seviye);
+                self.ayar = Some(a.clone());
+            }
+        }
+
+        pub fn cal(&self, t: Tur) {
+            let Some(a) = &self.ayar else { return };
+            if a.efekt {
+                telefon::efekt(t as i32);
+            }
+            if a.titresim {
+                match t {
+                    Tur::Dogru => telefon::titret(15),
+                    Tur::Yanlis => telefon::titret(45),
+                    Tur::Sira => telefon::titret(25),
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
-impl Ses {
-    pub fn yeni(muzik_acik: bool, efekt_acik: bool, seviye: f32) -> Self {
-        let akis = DeviceSinkBuilder::open_default_sink().ok().map(|mut a| {
-            a.log_on_drop(false);
-            a
-        });
-        // Müzik arka planda üretilir, açılış beklemez
-        let (gonder, uretilen) = channel();
-        if akis.is_some() {
-            std::thread::spawn(move || gonder.send(muzik_uret()));
-        }
-        Ses { akis, muzik: None, uretilen, muzik_acik, efekt_acik, seviye }
-    }
-
-    /// Her karede çağrılır: hazır olan müziği başlatır, ayarları uygular.
-    pub fn guncelle(&mut self) {
-        if let (Some(akis), Ok(veri)) = (&self.akis, self.uretilen.try_recv()) {
-            let s = Player::connect_new(akis.mixer());
-            s.append(kaynak(veri).repeat_infinite());
-            self.muzik = Some(s);
-        }
-        if let Some(m) = &self.muzik {
-            m.set_volume(self.seviye);
-            if self.muzik_acik { m.play() } else { m.pause() }
-        }
-    }
-
-    pub fn cal(&self, t: Tur) {
-        if let (true, Some(akis)) = (self.efekt_acik, &self.akis) {
-            akis.mixer().add(kaynak(efekt_uret(t)).amplify(0.8));
-        }
-    }
+/// Tek kanallı, 16 bitlik WAV dosyası.
+#[cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
+fn wav(veri: &[f32]) -> Vec<u8> {
+    let n = veri.len() as u32 * 2;
+    let mut w = Vec::with_capacity(44 + n as usize);
+    w.extend(b"RIFF");
+    w.extend((36 + n).to_le_bytes());
+    w.extend(b"WAVEfmt ");
+    w.extend(16u32.to_le_bytes());
+    w.extend(1u16.to_le_bytes()); // PCM
+    w.extend(1u16.to_le_bytes()); // kanal
+    w.extend(SR.to_le_bytes());
+    w.extend((SR * 2).to_le_bytes());
+    w.extend(2u16.to_le_bytes());
+    w.extend(16u16.to_le_bytes());
+    w.extend(b"data");
+    w.extend(n.to_le_bytes());
+    w.extend(veri.iter().flat_map(|x| ((x * 32767.0) as i16).to_le_bytes()));
+    w
 }
 
 #[cfg(test)]
@@ -185,10 +287,20 @@ mod testler {
     #[test]
     fn sesler_duyulur_ve_kirpilmaz() {
         let mut hepsi = vec![muzik_uret()];
-        hepsi.extend([Tur::Dogru, Tur::Yanlis, Tur::Yerles, Tur::Vurus, Tur::Tik, Tur::Sira, Tur::Kazan].map(efekt_uret));
+        hepsi.extend(Tur::HEPSI.map(efekt_uret));
         for s in hepsi {
             let tepe = s.iter().fold(0f32, |a, x| a.max(x.abs()));
             assert!(tepe > 0.02 && tepe < 1.0, "{tepe}");
         }
+    }
+
+    #[test]
+    fn wav_dosyasi() {
+        // Android'de dosya sırası ile `t as i32` aynı olmalı
+        assert!(Tur::HEPSI.iter().enumerate().all(|(i, t)| i as i32 == *t as i32));
+        let w = wav(&[0.0, 1.0, -1.0]);
+        assert_eq!(w.len(), 50);
+        assert_eq!((&w[..4], &w[8..16], &w[36..40]), (&b"RIFF"[..], &b"WAVEfmt "[..], &b"data"[..]));
+        assert_eq!(w[46..], [0xff, 0x7f, 0x01, 0x80]);
     }
 }

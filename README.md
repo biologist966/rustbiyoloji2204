@@ -15,9 +15,22 @@ Oyunun [HTML sürümünden](https://github.com/biologist966/biyoloji2204) ayrı 
 
 ## Henüz olmayanlar
 
-HTML sürümünde olup burada olmayanlar: 3D vücut, internetten birlikte oynama (oda kurma, arkadaşla oyna, çoklu oda), öğrenci hesapları, öğretmen araçları (soru ekleme, yapay zekâ ile soru, rapor), telefon uygulaması.
+HTML sürümünde olup burada olmayanlar: 3D vücut, internetten birlikte oynama (oda kurma, arkadaşla oyna, çoklu oda), öğrenci hesapları, öğretmen araçları (soru ekleme, yapay zekâ ile soru, rapor).
 
-## Çalıştırmak
+## Android
+
+Tek APK, Android 5.0 (2014) ve sonrasındaki bütün telefon ve tabletler içindir: 32 ve 64 bit ARM ile Intel işlemciler, 16 KB bellek sayfalı yeni telefonlar, dik ve yatay ekran, çentik. İnternet izni istemez. HTML sürümünün uygulamasıyla aynı telefonda birlikte durabilir.
+
+Derlemek için Android SDK (platform 36), NDK r28 ya da yenisi, JDK 17+ ve rustup gerekir:
+
+```
+export ANDROID_HOME=...  ANDROID_NDK_HOME=...
+android/derle.sh
+```
+
+APK `android/app/build/outputs/apk/release/` içinde oluşur. İmzalamak için `CB_ANAHTAR_DOSYASI`, `CB_ANAHTAR_SIFRESI` ve `CB_ANAHTAR_ADI` ortam değişkenleri verilir. Anahtar depoya konmaz. Yeni sürümün eskisinin üstüne kurulabilmesi için hep aynı anahtar kullanılır ve `Cargo.toml` içindeki sürüm artırılır.
+
+## Bilgisayarda çalıştırmak
 
 1. [rustup.rs](https://rustup.rs) adresinden Rust'ı kurun.
 2. Proje klasöründe:
@@ -53,6 +66,8 @@ cargo build --release --target x86_64-pc-windows-gnu
 | `src/arac.rs`, `src/cizim.rs` | Düğmeler, renkler, vektör çizimler |
 | `src/ses.rs` | Müzik ve efektler (kodla üretilir) |
 | `src/kayit.rs` | Ayar ve rekorların saklanması |
+| `src/telefon.rs` | Android'e özgü işler: çentik, geri hareketi, titreşim |
+| `android/` | Android projesi ve derleme betiği |
 | `varlik/` | Sorular, vücut çizimi, yazı tipleri, simge |
 
 Soruları değiştirmek için `varlik/sorular.json` dosyasını düzenleyip yeniden derleyin. İlk seçenek doğru cevaptır; oyun sırayı karıştırır.

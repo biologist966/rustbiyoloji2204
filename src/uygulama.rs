@@ -8,6 +8,7 @@ use crate::masa::{Hal, Masa, secenek};
 use crate::oyun::*;
 use crate::ses::{Ses, Tur};
 use crate::sorular::*;
+use crate::telefon;
 use eframe::egui::*;
 use rand::seq::SliceRandom;
 use std::collections::HashSet;
@@ -70,10 +71,10 @@ impl Uygulama {
     pub fn yeni(cc: &eframe::CreationContext<'_>) -> Self {
         bicim_kur(&cc.egui_ctx);
         let kayit = Kayit::oku();
-        let ses = Ses::yeni(kayit.ses.muzik, kayit.ses.efekt, kayit.ses.seviye);
+        telefon::hazirla(&cc.egui_ctx);
         Uygulama {
             cizim: Cizim::yeni(),
-            ses,
+            ses: Ses::yeni(),
             kayit,
             ekran: Ekran::Ana,
             kart: None,
@@ -100,7 +101,7 @@ impl Uygulama {
     /// Bir önceki ekran; oyun içindeyse menü kartı.
     fn geri(&mut self) {
         match self.ekran {
-            Ekran::Ana => {}
+            Ekran::Ana => telefon::arkaya_al(),
             Ekran::Masa => self.kart = Some(Kart::Menu),
             Ekran::Roller => self.git(Ekran::Kurulum),
             Ekran::Yanlislar => self.git(Ekran::Son),
@@ -113,14 +114,14 @@ impl Uygulama {
 
     fn ust_cubuk(&mut self, ui: &mut Ui) {
         let tum = ui.available_rect_before_wrap();
-        let en = tum.width().min(if tum.width() >= 900.0 { 1080.0 } else { 520.0 });
+        let en = tum.width().min(if genis_mi(ui.ctx().content_rect().size()) { 1080.0 } else { 520.0 });
         let r = Rect::from_min_size(pos2(tum.center().x - en / 2.0, tum.top()), vec2(en, 58.0));
         ui.allocate_rect(Rect::from_min_size(tum.min, vec2(tum.width(), 58.0)), Sense::hover());
         let mut sol = ui.new_child(UiBuilder::new().max_rect(r.shrink2(vec2(12., 6.))).layout(Layout::left_to_right(Align::Center)));
         match self.ekran {
             Ekran::Ana => {}
             Ekran::Masa => {
-                if hap(&mut sol, &mut self.cizim, simge::EV, "Ana menü").clicked() {
+                if hap(&mut sol, &mut self.cizim, simge::EV, if en < 420.0 { "" } else { "Ana menü" }).clicked() {
                     self.kart = Some(Kart::Menu);
                 }
                 if let Some(m) = &self.masa {
@@ -147,56 +148,60 @@ impl Uygulama {
     // ---------- Ana ekran ----------
 
     fn ana(&mut self, ui: &mut Ui) {
-        let genis = ui.available_width() >= 900.0;
+        let genis = genis_mi(ui.ctx().content_rect().size());
         sutun(ui, "ana", if genis { 980.0 } else { 460.0 }, |ui| {
             if genis {
+                let boy = ui.available_height() - 40.0;
                 ui.add_space((ui.available_height() - 540.0).max(0.0) / 2.0);
                 ui.spacing_mut().item_spacing.x = 32.0;
                 ui.columns_const(|[a, b]| {
                     a.spacing_mut().item_spacing.x = 8.0;
                     b.spacing_mut().item_spacing.x = 12.0;
-                    self.vitrin(a);
-                    b.add_space(30.0);
+                    self.vitrin(a, boy.clamp(280.0, 440.0));
+                    b.add_space(if boy < 440.0 { 0.0 } else { 30.0 });
                     self.ana_dugmeler(b);
                 });
             } else {
-                self.vitrin(ui);
+                // Düğmeler de ilk bakışta görünsün diye resim kalan yere göre kısalır
+                self.vitrin(ui, (ui.available_height() - 350.0).clamp(280.0, 440.0));
                 ui.add_space(12.0);
                 self.ana_dugmeler(ui);
             }
         });
     }
 
-    fn vitrin(&mut self, ui: &mut Ui) {
+    fn vitrin(&mut self, ui: &mut Ui, boy: f32) {
         let en = ui.available_width();
-        let (r, _) = ui.allocate_exact_size(vec2(en, 440.0), Sense::hover());
-        let p = ui.painter().with_clip_rect(r.expand(6.0).intersect(ui.clip_rect()));
-        golgeli(&p, r, 30, renk(0xe85f2c), renk(0xc04a1c), 5.0);
+        let (r, _) = ui.allocate_exact_size(vec2(en, boy), Sense::hover());
+        golgeli(ui.painter(), r, 30, renk(0xe85f2c), renk(0xc04a1c), 5.0);
+        let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
         let b = |x: f32, y: f32| r.min + vec2(x * en, y * r.height());
         for (x, y, boy, h) in [(0.12, 0.25, 58., 0xf27a49), (0.86, 0.62, 66., 0xf27a49), (0.85, 0.14, 30., 0xf27a49), (0.14, 0.8, 42., 0xf27a49), (0.1, 0.22, 16., 0xd95322), (0.88, 0.58, 19., 0xd95322), (0.15, 0.81, 13., 0xd95322)] {
             p.circle_filled(b(x, y), boy, renk(h));
         }
-        let boy = (en / 8.2).min(54.0);
-        p.text(b(0.5, 0.1) + vec2(0., 3.), Align2::CENTER_CENTER, "Cebimdeki Biyoloji", el(boy), renk(0xa83c12));
-        p.text(b(0.5, 0.1), Align2::CENTER_CENTER, "Cebimdeki Biyoloji", el(boy), BEYAZ);
+        let puntolar = (en / 8.2).min(54.0);
+        p.text(b(0.5, 0.1) + vec2(0., 3.), Align2::CENTER_CENTER, "Cebimdeki Biyoloji", el(puntolar), renk(0xa83c12));
+        p.text(b(0.5, 0.1), Align2::CENTER_CENTER, "Cebimdeki Biyoloji", el(puntolar), BEYAZ);
         let mut is = text::LayoutJob::simple("Gruplar aynı vücutta yarışıyor. Soruya en hızlı doğru cevabı veren kazanır.".into(), el(19.0), BEYAZ, 300.0);
         is.halign = Align::Center;
         let g = p.layout_job(is);
         p.galley(b(0.5, 0.17), g, BEYAZ);
         // Vücudun üst yarısı; altı vitrinin kenarında kesilir
         let govde_en = 236.0;
-        let ust = r.top() + 140.0;
+        let alcak = boy < 400.0;
+        let ust = r.top() + if alcak { 118.0 } else { 140.0 };
         let boy_goster = r.bottom() - ust;
         let doku = self.cizim.doku(ui.ctx(), Resim::Vitrin, govde_en / 260.0 * ui.pixels_per_point());
         let govde_boy = govde_en * 330.0 / 260.0;
         let oran = (boy_goster / govde_boy).min(1.0);
         p.image(doku, Rect::from_min_size(pos2(r.center().x - govde_en / 2.0, ust), vec2(govde_en, govde_boy * oran)), Rect::from_min_max(pos2(0., 0.), pos2(1., oran)), BEYAZ);
         let t = ui.input(|i| i.time) as f32;
-        for (i, (x, y)) in [(0.13, 0.46), (0.87, 0.46), (0.13, 0.76), (0.87, 0.76)].into_iter().enumerate() {
+        let (y1, y2, yaricap) = if alcak { (0.56, 0.84, 31.0) } else { (0.46, 0.76, 36.0) };
+        for (i, (x, y)) in [(0.13, y1), (0.87, y1), (0.13, y2), (0.87, y2)].into_iter().enumerate() {
             let m = b(x, y) + vec2(0., -4.0 * (1.0 - (t * 2.6 + i as f32 * 1.4).cos()));
-            p.circle_filled(m + vec2(0., 4.), 36.0, renk(0xa83c12));
-            p.circle_filled(m, 36.0, ZEMIN);
-            rol_ciz(&p, &mut self.cizim, Rol::HEPSI[i], m, 56.0);
+            p.circle_filled(m + vec2(0., 4.), yaricap, renk(0xa83c12));
+            p.circle_filled(m, yaricap, ZEMIN);
+            rol_ciz(&p, &mut self.cizim, Rol::HEPSI[i], m, yaricap * 1.55);
         }
         ui.ctx().request_repaint_after_secs(1.0 / 30.0);
     }
@@ -315,13 +320,15 @@ impl Uygulama {
             }
             for cift in Rol::HEPSI.chunks(2) {
                 ui.columns(2, |s| {
-                    for (ui, &r) in s.iter_mut().zip(cift) {
-                        let alt = match (seri, r) {
-                            (false, _) => r.bilgi(),
-                            (true, Rol::Savunma) => "Savunan ol: bütün vücut senin, organlarını koru.",
-                            (true, _) => "Saldıran ol: bir uçtan gir, vücudu organ organ al.",
-                        };
-                        if rol_karti(ui, &mut self.cizim, r, alt).clicked() {
+                    let yazilar: Vec<_> = cift.iter().map(|&r| rol_yazisi(&s[0], r, match (seri, r) {
+                        (false, _) => r.bilgi(),
+                        (true, Rol::Savunma) => "Savunan ol: bütün vücut senin, organlarını koru.",
+                        (true, _) => "Saldıran ol: bir uçtan gir, vücudu organ organ al.",
+                    })).collect();
+                    // Yan yana kartlar uzun olanın boyundadır
+                    let boy = yazilar.iter().fold(202.0f32, |b, g| b.max(g.size().y + 114.0));
+                    for ((ui, &r), g) in s.iter_mut().zip(cift).zip(yazilar) {
+                        if rol_karti(ui, &mut self.cizim, r, g, boy).clicked() {
                             secilen = Some(r);
                         }
                         if mutasyon && Dugme::ikinci("Mutasyonu öğren").simge(simge::DNA, 0xffe4c7, 0x4a2c1f).boy(17.0, 40.0).goster(ui, &mut self.cizim).clicked() {
@@ -348,10 +355,10 @@ impl Uygulama {
 
     // ---------- Oyun ve sonu ----------
 
-    fn masa_ekrani(&mut self, ui: &mut Ui) {
+    fn masa_ekrani(&mut self, ui: &mut Ui, yan_ust: f32) {
         let durdu = self.kart.is_some();
         let Some(m) = &mut self.masa else { return self.git(Ekran::Ana) };
-        if !m.goster(ui, &mut self.cizim, &self.ses, durdu) {
+        if !m.goster(ui, &mut self.cizim, &self.ses, durdu, yan_ust) {
             return;
         }
         let durum = m.y.durum().clone();
@@ -497,7 +504,7 @@ impl Uygulama {
             let (q, sira) = g.sorular[g.i];
             let mut secim = None;
             let mut ileri = false;
-            sutun(ui, "gunluk-soru", 560.0, |ui| {
+            sutun(ui, &format!("gunluk-soru-{}", g.i), 560.0, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("{}. sınıf · {} / {top}", g.sinif, g.i + 1)).font(el(20.0)));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(format!("{} doğru", g.dogru)).font(el(20.0))));
@@ -616,6 +623,7 @@ impl Uygulama {
                     ("2. Yerleşme", "Herkese aynı soru gelir. Doğru bilenler hız sırasıyla boş organlara yerleşir; vücut dolana kadar sürer."),
                     ("3. Yayılma", "Her turda bir sıra sorusu gelir; herkes sırayla saldırır: önce doğru bilenler hız sırasıyla, sonra yanlış bilenler. Saldıran komşu bir rakip organı seçer. Organın sahibiyle aynı soruyu cevaplar; hızlı doğru bilen organı alır. (Ayarlarda savunma açıksa 3 soruluk karşılaşma olur.)"),
                     ("Kazanan", "Bütün vücudu ele geçiren grup kazanır. 30 turda kimse alamazsa en çok puanı toplayan kazanır."),
+                    #[cfg(not(target_os = "android"))]
                     ("Klavye", "1-4 ile cevapla, Enter ile devam et, Esc ile menüyü aç."),
                 ] {
                     yazi(ui, b, el(21.0), MUREKKEP);
@@ -651,7 +659,9 @@ impl Uygulama {
                     ui.add(Slider::new(&mut s.seviye, 0.0..=1.0).show_value(false));
                 });
                 anahtar(ui, "Ses efektleri", &mut s.efekt);
-                (self.ses.muzik_acik, self.ses.efekt_acik, self.ses.seviye) = (s.muzik, s.efekt, s.seviye);
+                if cfg!(target_os = "android") {
+                    anahtar(ui, "Titreşim", &mut s.titresim);
+                }
                 kapat = Dugme::ana("Tamam").goster(ui, c).clicked();
             }
         });
@@ -667,9 +677,19 @@ impl Uygulama {
 }
 
 impl eframe::App for Uygulama {
+    /// Çentik ve sistem çubuklarının altına düğme konmaz.
+    fn raw_input_hook(&mut self, ctx: &Context, girdi: &mut RawInput) {
+        telefon::olcek_ayarla(ctx, girdi);
+        girdi.safe_area_insets = Some(SafeAreaInsets(telefon::kenar().pay(ctx.pixels_per_point())));
+    }
+
+    fn clear_color(&self, _: &Visuals) -> [f32; 4] {
+        ZEMIN.to_normalized_gamma_f32()
+    }
+
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-        self.ses.guncelle();
-        if ui.input(|i| i.key_pressed(Key::Escape)) {
+        self.ses.guncelle(&self.kayit.ses);
+        if telefon::geri_basildi() || ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::BrowserBack)) {
             match self.kart {
                 Some(_) => {
                     self.kart = None;
@@ -678,13 +698,40 @@ impl eframe::App for Uygulama {
                 None => self.geri(),
             }
         }
-        ui.painter().rect_filled(ui.ctx().content_rect(), 0, ZEMIN);
-        self.ust_cubuk(ui);
+        // Arama gelince ya da uygulamadan çıkınca oyun durur, dönünce kaldığı yerden sürer
+        if telefon::duraklatildi() && self.ekran == Ekran::Masa && self.kart.is_none() {
+            self.kart = Some(Kart::Menu);
+        }
+        telefon::ekran_acik(self.ekran == Ekran::Masa || self.ekran == Ekran::Gunluk && self.gunluk.is_some());
+
+        let (tam, ic) = (ui.ctx().viewport_rect(), ui.ctx().content_rect());
+        let p = ui.painter();
+        p.rect_filled(tam, 0, ZEMIN);
+        let koyu = telefon::kenar().koyu;
+        if koyu.0 {
+            p.rect_filled(tam.with_max_y(ic.top()), 0, MUREKKEP);
+        }
+        if koyu.1 {
+            p.rect_filled(tam.with_min_y(ic.bottom()), 0, MUREKKEP);
+        }
+
+        // egui'nin kök alanı bütün ekrandır; oyun yalnızca örtülmeyen kısma çizilir
+        let ui = &mut ui.new_child(UiBuilder::new().id_salt("ekran").max_rect(ic));
+
+        // Yatay telefonda üst çubuk yan sütuna sığdırılır, harita bütün yüksekliği kullanır
+        let mut yan_ust = 0.0;
+        match Masa::yerlesim(ui.available_rect_before_wrap()) {
+            Some((_, yan)) if self.ekran == Ekran::Masa && alcak_mi(ic.size()) => {
+                self.ust_cubuk(&mut ui.new_child(UiBuilder::new().id_salt("ust").max_rect(yan)));
+                yan_ust = 58.0;
+            }
+            _ => self.ust_cubuk(ui),
+        }
         match self.ekran {
             Ekran::Ana => self.ana(ui),
             Ekran::Kurulum => self.kurulum(ui),
             Ekran::Roller | Ekran::Seri => self.roller(ui),
-            Ekran::Masa => self.masa_ekrani(ui),
+            Ekran::Masa => self.masa_ekrani(ui, yan_ust),
             Ekran::Son => self.son_ekrani(ui),
             Ekran::Yanlislar => self.yanlislar(ui),
             Ekran::Gunluk => self.gunluk_ekrani(ui),
@@ -755,16 +802,19 @@ fn konular(ui: &mut Ui, c: &mut Cizim, a: &mut Ayar, acik: &mut HashSet<(u8, &'s
     }
 }
 
-fn rol_karti(ui: &mut Ui, c: &mut Cizim, r: Rol, alt: &str) -> Response {
-    let en = ui.available_width();
-    let mut is = text::LayoutJob { halign: Align::Center, wrap: text::TextWrapping::wrap_at_width(en - 20.0), ..Default::default() };
+fn rol_yazisi(ui: &Ui, r: Rol, alt: &str) -> std::sync::Arc<Galley> {
+    let mut is = text::LayoutJob { halign: Align::Center, wrap: text::TextWrapping::wrap_at_width(ui.available_width() - 20.0), ..Default::default() };
     is.append(r.ad(), 0.0, TextFormat::simple(el(22.0), MUREKKEP));
     is.append("\n", 0.0, TextFormat::simple(el(16.0), SOLUK));
     is.append(alt, 0.0, TextFormat::simple(el(16.0), SOLUK));
-    let g = ui.painter().layout_job(is);
-    let (yer, cevap) = ui.allocate_exact_size(vec2(en, 206.0), Sense::click());
+    ui.painter().layout_job(is)
+}
+
+fn rol_karti(ui: &mut Ui, c: &mut Cizim, r: Rol, g: std::sync::Arc<Galley>, boy: f32) -> Response {
+    let en = ui.available_width();
+    let (yer, cevap) = ui.allocate_exact_size(vec2(en, boy + 4.0), Sense::click());
     cevap.widget_info(|| WidgetInfo::labeled(accesskit::Role::Button, true, r.ad()));
-    let k = Rect::from_min_size(yer.min, vec2(en, 202.0));
+    let k = Rect::from_min_size(yer.min, vec2(en, boy));
     let p = ui.painter();
     golgeli(p, k, 20, if cevap.hovered() || cevap.has_focus() { renk(0xfff1e0) } else { KART }, CIZGI, 4.0);
     p.rect_stroke(k, 20, Stroke::new(if cevap.has_focus() { 5.0 } else { 3.0 }, rol_renk(r)), StrokeKind::Inside);
@@ -802,11 +852,12 @@ fn son_yazisi(d: &Durum, sira: &[Rol]) -> (String, String) {
 fn podyum(ui: &mut Ui, c: &mut Cizim, d: &Durum, sira: &[Rol], t: f32) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 240.0), Sense::hover());
     let p = ui.painter();
+    let ara = (r.width() / 3.0).min(126.0);
     for (yer, i) in [1usize, 0, 2].into_iter().enumerate() {
         let Some(&rol) = sira.get(i) else { continue };
         let boy = [120.0, 86.0, 62.0][i] * yumusak((t - 0.2 - i as f32 * 0.15) / 0.7);
-        let x = r.center().x + (yer as f32 - 1.0) * 126.0;
-        let blok = Rect::from_min_max(pos2(x - 58.0, r.bottom() - boy), pos2(x + 58.0, r.bottom()));
+        let x = r.center().x + (yer as f32 - 1.0) * ara;
+        let blok = Rect::from_min_max(pos2(x - ara * 0.46, r.bottom() - boy), pos2(x + ara * 0.46, r.bottom()));
         p.rect_filled(blok, 10, rol_renk(rol));
         if boy > 40.0 {
             p.text(blok.center(), Align2::CENTER_CENTER, i + 1, el(30.0), BEYAZ);
@@ -818,8 +869,9 @@ fn podyum(ui: &mut Ui, c: &mut Cizim, d: &Durum, sira: &[Rol], t: f32) {
 }
 
 fn konfeti(ui: &Ui, t: f32, ana: Color32) {
-    let ekran = ui.ctx().content_rect();
-    let p = ui.ctx().layer_painter(LayerId::new(Order::Foreground, Id::unique("konfeti")));
+    let ekran = ui.ctx().viewport_rect();
+    let mut p = ui.ctx().layer_painter(LayerId::new(Order::Foreground, Id::unique("konfeti")));
+    p.set_clip_rect(ekran);
     let renkler = [ana, VURGU, renk(0xf2b705), renk(0x2f7de1), renk(0x3fa34d), renk(0xe5383b)];
     for i in 0..70u32 {
         let r = |tuz: u32| ((i.wrapping_mul(2654435761) ^ tuz.wrapping_mul(0x9E3779B1)).wrapping_mul(0x85EBCA6B) >> 16) as f32 / 65536.0;

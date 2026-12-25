@@ -1,0 +1,209 @@
+//! Telefona özgü işler: çentik payı, geri hareketi, arka plan, titreşim.
+//! Android dışında hepsi boştur.
+
+use eframe::egui::{Context, RawInput};
+use eframe::egui::epaint::MarginF32;
+
+/// Ekranın çentik ve sistem çubuklarıyla örtülen kenarları ile çizilecek koyu şeritler.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Kenar {
+    /// Ekran pikseli: sol, üst, sağ, alt.
+    pub px: [i32; 4],
+    /// Eski Android'de sistem simgeleri hep beyazdır; altları koyu boyanır (üst, alt).
+    pub koyu: (bool, bool),
+}
+
+impl Kenar {
+    pub fn pay(&self, piksel_orani: f32) -> MarginF32 {
+        let [left, top, right, bottom] = self.px.map(|x| x as f32 / piksel_orani);
+        MarginF32 { left, right, top, bottom }
+    }
+}
+
+/// Arayüzün büyütme oranı. Dar ekran en az 340 birim genişliğe sığdırılır; tablette ve
+/// telefon ayarlarında büyük yazı seçenlerde her şey büyür. `en`, `boy`: Android birimi (dp).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn buyutme(en: f32, boy: f32, yazi: f32) -> f32 {
+    let tablet = if en.min(boy) >= 600.0 { 1.2 } else { 1.0 };
+    (yazi.clamp(1.0, 1.3) * tablet).min(en / 340.0).max(0.6)
+}
+
+#[cfg(not(target_os = "android"))]
+mod cihaz {
+    use super::*;
+    pub fn hazirla(_: &Context) {}
+    pub fn kenar() -> Kenar {
+        Kenar::default()
+    }
+    pub fn geri_basildi() -> bool {
+        false
+    }
+    pub fn duraklatildi() -> bool {
+        false
+    }
+    pub fn olcek_ayarla(_: &Context, _: &RawInput) {}
+    pub fn ekran_acik(_: bool) {}
+    pub fn arkaya_al() {}
+}
+
+#[cfg(target_os = "android")]
+mod cihaz {
+    use super::*;
+    use winit::platform::android::activity::AndroidApp;
+    use jni::objects::{JObject, JValue};
+    use jni::strings::JNIStr;
+    use jni::{JavaVM, jni_sig, jni_str};
+    use std::ffi::c_void;
+    use std::path::{Path, PathBuf};
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::Relaxed};
+
+    static UYGULAMA: OnceLock<AndroidApp> = OnceLock::new();
+    static EKRAN: OnceLock<Context> = OnceLock::new();
+    static KENAR: [AtomicI32; 4] = [const { AtomicI32::new(0) }; 4];
+    static YAZI: AtomicU32 = AtomicU32::new(0x3f80_0000); // 1.0
+    static GERI: AtomicBool = AtomicBool::new(false);
+    static DURAKLADI: AtomicBool = AtomicBool::new(false);
+    static ACIK: AtomicBool = AtomicBool::new(false);
+
+    pub fn basla(app: &AndroidApp) {
+        let _ = UYGULAMA.set(app.clone());
+    }
+
+    /// Uygulamanın yalnızca kendisinin okuyabildiği klasörü.
+    pub fn klasor() -> Option<PathBuf> {
+        UYGULAMA.get()?.internal_data_path()
+    }
+
+    pub fn hazirla(ctx: &Context) {
+        let _ = EKRAN.set(ctx.clone());
+        // Parmak fareden kaba: biraz kaysa da dokunuş sayılır
+        ctx.options_mut(|o| o.input_options.max_click_dist = 10.0);
+    }
+
+    pub fn kenar() -> Kenar {
+        let surum = AndroidApp::sdk_version();
+        Kenar { px: [0, 1, 2, 3].map(|i| KENAR[i].load(Relaxed)), koyu: (surum < 23, surum < 27) }
+    }
+
+    pub fn geri_basildi() -> bool {
+        GERI.swap(false, Relaxed)
+    }
+
+    pub fn duraklatildi() -> bool {
+        DURAKLADI.swap(false, Relaxed)
+    }
+
+    pub fn olcek_ayarla(ctx: &Context, girdi: &RawInput) {
+        let Some(ekran) = girdi.screen_rect else { return };
+        // Büyütme değişince ekranın kendi boyu değişmez; hesap ona göre yapılır, kendini beslemez
+        let boy = ekran.size() * ctx.zoom_factor();
+        let yeni = buyutme(boy.x, boy.y, f32::from_bits(YAZI.load(Relaxed)));
+        if boy.x > 0.0 && (yeni - ctx.zoom_factor()).abs() > 0.005 {
+            ctx.set_zoom_factor(yeni);
+        }
+    }
+
+    /// `AnaEtkinlik` içindeki bir yöntemi çağırır. Java tarafı ekran işini kendi iş parçacığına aktarır.
+    fn cagir<'a>(ad: &JNIStr, imza: jni::signature::MethodSignature<'a, 'a>, deger: &[JValue]) {
+        let Some(app) = UYGULAMA.get() else { return };
+        // SAFETY: işaretçiler android-activity'den gelir; etkinlik, süreç bitene kadar geçerlidir
+        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+        let sonuc = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+            let ham = app.activity_as_ptr().cast();
+            let etkinlik = unsafe { env.as_cast_raw::<JObject>(&ham)? };
+            let r = env.call_method(&*etkinlik, ad, imza, deger).map(|_| ());
+            if r.is_err() {
+                env.exception_clear();
+            }
+            r
+        });
+        if let Err(e) = sonuc {
+            eprintln!("{ad:?} çağrılamadı: {e}");
+        }
+    }
+
+    pub fn ekran_acik(acik: bool) {
+        if ACIK.swap(acik, Relaxed) != acik {
+            cagir(jni_str!("ekranAcik"), jni_sig!("(Z)V"), &[JValue::Bool(acik)]);
+        }
+    }
+    pub fn arkaya_al() {
+        cagir(jni_str!("arkayaAl"), jni_sig!("()V"), &[]);
+    }
+    pub fn acilamadi() {
+        cagir(jni_str!("acilamadi"), jni_sig!("()V"), &[]);
+    }
+    pub fn titret(ms: i32) {
+        cagir(jni_str!("titret"), jni_sig!("(I)V"), &[JValue::Int(ms)]);
+    }
+    pub fn muzik(acik: bool, seviye: f32) {
+        cagir(jni_str!("muzik"), jni_sig!("(ZF)V"), &[JValue::Bool(acik), JValue::Float(seviye)]);
+    }
+    pub fn efekt(sira: i32) {
+        cagir(jni_str!("efekt"), jni_sig!("(I)V"), &[JValue::Int(sira)]);
+    }
+    pub fn sesler_hazir(klasor: &Path) {
+        let Some(app) = UYGULAMA.get() else { return };
+        // SAFETY: `cagir` ile aynı
+        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+        let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+            let yol = env.new_string(klasor.to_string_lossy())?;
+            cagir(jni_str!("seslerHazir"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&yol)]);
+            Ok(())
+        });
+    }
+
+    fn uyandir() {
+        if let Some(c) = EKRAN.get() {
+            c.request_repaint();
+        }
+    }
+
+    // ---------- Java'nın çağırdıkları (AnaEtkinlik.java) ----------
+
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_com_biologist966_cebimdekibiyolojirust_AnaEtkinlik_ekranBilgisi(
+        _: *mut c_void, _: *mut c_void, sol: i32, ust: i32, sag: i32, alt: i32, yazi: f32,
+    ) {
+        for (yer, x) in KENAR.iter().zip([sol, ust, sag, alt]) {
+            yer.store(x.max(0), Relaxed);
+        }
+        YAZI.store(yazi.to_bits(), Relaxed);
+        uyandir();
+    }
+
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_com_biologist966_cebimdekibiyolojirust_AnaEtkinlik_geri(_: *mut c_void, _: *mut c_void) {
+        GERI.store(true, Relaxed);
+        uyandir();
+    }
+
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_com_biologist966_cebimdekibiyolojirust_AnaEtkinlik_durum(_: *mut c_void, _: *mut c_void, onde: bool) {
+        if !onde {
+            DURAKLADI.store(true, Relaxed);
+        }
+        uyandir();
+    }
+}
+
+pub use cihaz::*;
+
+#[cfg(test)]
+mod testler {
+    use super::buyutme;
+
+    #[test]
+    fn her_ekrana_sigar() {
+        assert_eq!(buyutme(360.0, 800.0, 1.0), 1.0);
+        assert!(buyutme(320.0, 480.0, 1.0) < 0.95, "küçük ekranda küçülür");
+        assert!(buyutme(360.0, 740.0, 1.3) < 1.07, "büyük yazı da taşırmaz");
+        assert_eq!(buyutme(800.0, 1280.0, 1.0), 1.2);
+        for en in [240.0, 320.0, 360.0, 411.0, 600.0, 1280.0] {
+            for yazi in [0.85, 1.0, 2.0] {
+                assert!(en / buyutme(en, 700.0, yazi) >= 339.0, "{en} {yazi}");
+            }
+        }
+    }
+}

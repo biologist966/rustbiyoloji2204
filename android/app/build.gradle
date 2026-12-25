@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Sürüm tek yerde durur: Cargo.toml. 0.2.0 -> 200
+def surum = (file('../../Cargo.toml').text =~ /(?m)^version = "(\d+)\.(\d+)\.(\d+)"/)[0]
+
+android {
+    namespace 'com.biologist966.cebimdekibiyolojirust'
+    compileSdk 36
+
+    defaultConfig {
+        // HTML sürümünden ayrı kimlik: ikisi aynı telefonda birlikte durabilir
+        applicationId 'com.biologist966.cebimdekibiyolojirust'
+        minSdk 21
+        targetSdk 36
+        versionCode surum[1].toInteger() * 10000 + surum[2].toInteger() * 100 + surum[3].toInteger()
+        versionName "${surum[1]}.${surum[2]}.${surum[3]}"
+    }
+
+    // İmza bilgileri ortam değişkenlerinden gelir; anahtar asla depoya konmaz
+    signingConfigs {
+        release {
+            def dosya = System.getenv('CB_ANAHTAR_DOSYASI')
+            if (dosya) {
+                storeFile file(dosya)
+                storePassword System.getenv('CB_ANAHTAR_SIFRESI')
+                keyAlias System.getenv('CB_ANAHTAR_ADI')
+                keyPassword System.getenv('CB_ANAHTAR_SIFRESI')
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('CB_ANAHTAR_DOSYASI')) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        localeFilters += ['tr']
+    }
+
+    packaging {
+        // Kütüphaneler sıkıştırılır: dosya küçülür, Android 5-6'da da açılır
+        jniLibs.useLegacyPackaging = true
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+    }
+}
