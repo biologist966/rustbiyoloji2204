@@ -1,0 +1,835 @@
+//! Menüler ve ekranlar arası geçiş.
+
+use crate::arac::*;
+use crate::beden::*;
+use crate::cizim::{Cizim, Resim};
+use crate::kayit::*;
+use crate::masa::{Hal, Masa, secenek};
+use crate::oyun::*;
+use crate::ses::{Ses, Tur};
+use crate::sorular::*;
+use eframe::egui::*;
+use rand::seq::SliceRandom;
+use std::collections::HashSet;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Ekran {
+    Ana,
+    Kurulum,
+    Roller,
+    Seri,
+    Masa,
+    Son,
+    Yanlislar,
+    Gunluk,
+    Rekorlar,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kart {
+    Kurallar,
+    Mutasyon(Rol),
+    Menu,
+    Ses,
+}
+
+/// Biten oyunun son hâli.
+struct Son {
+    durum: Durum,
+    yeni_rekor: bool,
+    bas: f64,
+}
+
+struct Gunluk {
+    sinif: u8,
+    sorular: Vec<(&'static Soru, [usize; 4])>,
+    i: usize,
+    dogru: u32,
+    secilen: Option<usize>,
+    yanlis: Vec<Yanlis>,
+    /// Bitince: bugünkü en iyi sonuç mu?
+    bitti: Option<bool>,
+}
+
+pub struct Uygulama {
+    cizim: Cizim,
+    ses: Ses,
+    kayit: Kayit,
+    ekran: Ekran,
+    kart: Option<Kart>,
+    masa: Option<Masa>,
+    son: Option<Son>,
+    gunluk: Option<Gunluk>,
+    acik_tema: HashSet<(u8, &'static str)>,
+    sifirla_onay: bool,
+}
+
+const SINIFLAR: [u8; 3] = [9, 10, 11];
+
+impl Uygulama {
+    pub fn yeni(cc: &eframe::CreationContext<'_>) -> Self {
+        bicim_kur(&cc.egui_ctx);
+        let kayit = Kayit::oku();
+        let ses = Ses::yeni(kayit.ses.muzik, kayit.ses.efekt, kayit.ses.seviye);
+        Uygulama {
+            cizim: Cizim::yeni(),
+            ses,
+            kayit,
+            ekran: Ekran::Ana,
+            kart: None,
+            masa: None,
+            son: None,
+            gunluk: None,
+            acik_tema: HashSet::new(),
+            sifirla_onay: false,
+        }
+    }
+
+    fn git(&mut self, e: Ekran) {
+        self.ekran = e;
+        self.sifirla_onay = false;
+        self.kayit.yaz();
+    }
+
+    fn oyna(&mut self, y: Yurutucu) {
+        self.masa = Some(Masa::yeni(y));
+        self.son = None;
+        self.git(Ekran::Masa);
+    }
+
+    /// Bir önceki ekran; oyun içindeyse menü kartı.
+    fn geri(&mut self) {
+        match self.ekran {
+            Ekran::Ana => {}
+            Ekran::Masa => self.kart = Some(Kart::Menu),
+            Ekran::Roller => self.git(Ekran::Kurulum),
+            Ekran::Yanlislar => self.git(Ekran::Son),
+            Ekran::Gunluk if self.gunluk.is_some() => self.gunluk = None,
+            _ => self.git(Ekran::Ana),
+        }
+    }
+
+    // ---------- Üst çubuk ----------
+
+    fn ust_cubuk(&mut self, ui: &mut Ui) {
+        let tum = ui.available_rect_before_wrap();
+        let en = tum.width().min(if tum.width() >= 900.0 { 1080.0 } else { 520.0 });
+        let r = Rect::from_min_size(pos2(tum.center().x - en / 2.0, tum.top()), vec2(en, 58.0));
+        ui.allocate_rect(Rect::from_min_size(tum.min, vec2(tum.width(), 58.0)), Sense::hover());
+        let mut sol = ui.new_child(UiBuilder::new().max_rect(r.shrink2(vec2(12., 6.))).layout(Layout::left_to_right(Align::Center)));
+        match self.ekran {
+            Ekran::Ana => {}
+            Ekran::Masa => {
+                if hap(&mut sol, &mut self.cizim, simge::EV, "Ana menü").clicked() {
+                    self.kart = Some(Kart::Menu);
+                }
+                if let Some(m) = &self.masa {
+                    sol.add_space(6.0);
+                    sol.label(RichText::new(m.evre_yazisi()).font(el(21.0)));
+                }
+            }
+            _ => {
+                if hap(&mut sol, &mut self.cizim, simge::GERI, "Geri").clicked() {
+                    self.geri();
+                }
+            }
+        }
+        let mut sag = ui.new_child(UiBuilder::new().id_salt("sag").max_rect(r.shrink2(vec2(12., 6.))).layout(Layout::right_to_left(Align::Center)));
+        let simge = if self.kayit.ses.muzik || self.kayit.ses.efekt { simge::SES } else { simge::SESSIZ };
+        if hap(&mut sag, &mut self.cizim, simge, "Ses").clicked() {
+            self.kart = Some(Kart::Ses);
+        }
+        if self.ekran == Ekran::Ana && hap(&mut sag, &mut self.cizim, simge::KISI, "Rekorlarım").clicked() {
+            self.git(Ekran::Rekorlar);
+        }
+    }
+
+    // ---------- Ana ekran ----------
+
+    fn ana(&mut self, ui: &mut Ui) {
+        let genis = ui.available_width() >= 900.0;
+        sutun(ui, "ana", if genis { 980.0 } else { 460.0 }, |ui| {
+            if genis {
+                ui.add_space((ui.available_height() - 540.0).max(0.0) / 2.0);
+                ui.spacing_mut().item_spacing.x = 32.0;
+                ui.columns_const(|[a, b]| {
+                    a.spacing_mut().item_spacing.x = 8.0;
+                    b.spacing_mut().item_spacing.x = 12.0;
+                    self.vitrin(a);
+                    b.add_space(30.0);
+                    self.ana_dugmeler(b);
+                });
+            } else {
+                self.vitrin(ui);
+                ui.add_space(12.0);
+                self.ana_dugmeler(ui);
+            }
+        });
+    }
+
+    fn vitrin(&mut self, ui: &mut Ui) {
+        let en = ui.available_width();
+        let (r, _) = ui.allocate_exact_size(vec2(en, 440.0), Sense::hover());
+        let p = ui.painter().with_clip_rect(r.expand(6.0).intersect(ui.clip_rect()));
+        golgeli(&p, r, 30, renk(0xe85f2c), renk(0xc04a1c), 5.0);
+        let b = |x: f32, y: f32| r.min + vec2(x * en, y * r.height());
+        for (x, y, boy, h) in [(0.12, 0.25, 58., 0xf27a49), (0.86, 0.62, 66., 0xf27a49), (0.85, 0.14, 30., 0xf27a49), (0.14, 0.8, 42., 0xf27a49), (0.1, 0.22, 16., 0xd95322), (0.88, 0.58, 19., 0xd95322), (0.15, 0.81, 13., 0xd95322)] {
+            p.circle_filled(b(x, y), boy, renk(h));
+        }
+        let boy = (en / 8.2).min(54.0);
+        p.text(b(0.5, 0.1) + vec2(0., 3.), Align2::CENTER_CENTER, "Cebimdeki Biyoloji", el(boy), renk(0xa83c12));
+        p.text(b(0.5, 0.1), Align2::CENTER_CENTER, "Cebimdeki Biyoloji", el(boy), BEYAZ);
+        let mut is = text::LayoutJob::simple("Gruplar aynı vücutta yarışıyor. Soruya en hızlı doğru cevabı veren kazanır.".into(), el(19.0), BEYAZ, 300.0);
+        is.halign = Align::Center;
+        let g = p.layout_job(is);
+        p.galley(b(0.5, 0.17), g, BEYAZ);
+        // Vücudun üst yarısı; altı vitrinin kenarında kesilir
+        let govde_en = 236.0;
+        let ust = r.top() + 140.0;
+        let boy_goster = r.bottom() - ust;
+        let doku = self.cizim.doku(ui.ctx(), Resim::Vitrin, govde_en / 260.0 * ui.pixels_per_point());
+        let govde_boy = govde_en * 330.0 / 260.0;
+        let oran = (boy_goster / govde_boy).min(1.0);
+        p.image(doku, Rect::from_min_size(pos2(r.center().x - govde_en / 2.0, ust), vec2(govde_en, govde_boy * oran)), Rect::from_min_max(pos2(0., 0.), pos2(1., oran)), BEYAZ);
+        let t = ui.input(|i| i.time) as f32;
+        for (i, (x, y)) in [(0.13, 0.46), (0.87, 0.46), (0.13, 0.76), (0.87, 0.76)].into_iter().enumerate() {
+            let m = b(x, y) + vec2(0., -4.0 * (1.0 - (t * 2.6 + i as f32 * 1.4).cos()));
+            p.circle_filled(m + vec2(0., 4.), 36.0, renk(0xa83c12));
+            p.circle_filled(m, 36.0, ZEMIN);
+            rol_ciz(&p, &mut self.cizim, Rol::HEPSI[i], m, 56.0);
+        }
+        ui.ctx().request_repaint_after_secs(1.0 / 30.0);
+    }
+
+    fn ana_dugmeler(&mut self, ui: &mut Ui) {
+        let c = &mut self.cizim;
+        let mut hedef = None;
+        if Dugme::ikinci("Tek cihazda oyna").alt("Bilgisayara karşı").renkler(0xdff2df, 0xa1cea6).boy(27.0, 84.0).simge(simge::EKRAN, 0x2f8a3d, 0xffffff).goster(ui, c).clicked() {
+            hedef = Some(Ekran::Kurulum);
+        }
+        ui.columns_const(|[a, b]| {
+            if Dugme::ikinci("Seri modu").alt("Tek kişi, bota karşı").renkler(0xffeebb, 0xe3c57a).boy(22.0, 116.0).simge(simge::SIMSEK, 0xb07b00, 0xffffff).dikey().goster(a, c).clicked() {
+                hedef = Some(Ekran::Seri);
+            }
+            if Dugme::ikinci("Günün soruları").alt("Her gün 20 soru").renkler(0xdfecfd, 0xa1c5f3).boy(22.0, 116.0).simge(simge::TAKVIM, 0x2f7de1, 0xffffff).dikey().goster(b, c).clicked() {
+                hedef = Some(Ekran::Gunluk);
+            }
+        });
+        if Dugme::ikinci("Nasıl oynanır?").simge(simge::SORU, 0xffe4c7, 0x4a2c1f).boy(20.0, 50.0).goster(ui, c).clicked() {
+            self.kart = Some(Kart::Kurallar);
+        }
+        yazi_orta(ui, concat!("9, 10 ve 11. sınıf biyoloji · Rust sürümü ", env!("CARGO_PKG_VERSION")), el(16.0), SOLUK);
+        if let Some(e) = hedef {
+            self.gunluk = None;
+            self.git(e);
+        }
+    }
+
+    // ---------- Oyun kurma ----------
+
+    fn kurulum(&mut self, ui: &mut Ui) {
+        let mut baslat = false;
+        sutun(ui, "kurulum", 560.0, |ui| {
+            let c = &mut self.cizim;
+            let a = &mut self.kayit.ayar;
+            yazi(ui, "Oyunu kur", el(36.0), VURGU_GOLGE);
+            baslik(ui, "Sınıf seviyesi", "birden fazla seçilebilir");
+            let mut sinif = None;
+            izgara(ui, 3, &SINIFLAR, |ui, &s| {
+                let n = havuz().iter().filter(|q| q.sinif == s).count();
+                if Dugme::secenek(&format!("{s}. sınıf"), a.sinif.contains(&s)).alt(&format!("{n} soru")).goster(ui, c).clicked() {
+                    sinif = Some(s);
+                }
+            });
+            if let Some(s) = sinif {
+                if !a.sinif.contains(&s) {
+                    a.sinif.push(s);
+                    a.sinif.sort();
+                } else if a.sinif.len() > 1 {
+                    a.sinif.retain(|&x| x != s);
+                }
+                a.konu_ayikla();
+            }
+
+            baslik(ui, "Konular", "hiçbiri seçilmezse hepsinden sorulur");
+            konular(ui, c, a, &mut self.acik_tema);
+
+            baslik(ui, "Zorluk", "");
+            let zor: Vec<Option<Zorluk>> = Zorluk::HEPSI.into_iter().map(Some).chain([None]).collect();
+            izgara(ui, 4, &zor, |ui, &z| {
+                if Dugme::secenek(z.map_or("Karışık", Zorluk::ad), a.zorluk == z).goster(ui, c).clicked() {
+                    a.zorluk = z;
+                }
+            });
+            baslik(ui, "Grup sayısı", "");
+            izgara(ui, 3, &[2, 3, 4], |ui, &g| {
+                if Dugme::secenek(&format!("{g} grup"), a.grup == g).goster(ui, c).clicked() {
+                    a.grup = g;
+                }
+            });
+            baslik(ui, "Soru süresi", "okuma süresi ayrıca eklenir");
+            izgara(ui, 4, &[10.0f32, 15.0, 20.0, 30.0], |ui, &s| {
+                if Dugme::secenek(&format!("{s} sn"), a.sure == s).goster(ui, c).clicked() {
+                    a.sure = s;
+                }
+            });
+            baslik(ui, "Savunma", "");
+            izgara(ui, 2, &[(false, "Kapalı", "tek soru, hızlı olan alır"), (true, "Açık", "3 soruluk karşılaşma")], |ui, &(v, t, alt)| {
+                if Dugme::secenek(t, a.savunma == v).alt(alt).goster(ui, c).clicked() {
+                    a.savunma = v;
+                }
+            });
+            baslik(ui, "Mutasyonlar", "her rolün gerçek biyolojiye dayanan özel gücü");
+            izgara(ui, 2, &[(false, "Kapalı", "sade oyun"), (true, "Açık", "roller güç kazanır")], |ui, &(v, t, alt)| {
+                if Dugme::secenek(t, a.mutasyon == v).alt(alt).goster(ui, c).clicked() {
+                    a.mutasyon = v;
+                }
+            });
+            ui.add_space(8.0);
+            let n = havuz().iter().filter(|q| a.uygun(q)).count();
+            kart(ui, ZEMIN2, |ui| {
+                yazi(ui, format!("Bu seçimde {n} soru var."), el(18.0), MUREKKEP);
+                // Bir oyunda grup sayısına göre yaklaşık bu kadar soru gerekir
+                if n < 8 + a.grup * 10 {
+                    yazi(ui, "Soru sayısı az: önce aynı konudan başka zorluktaki sorular gelir, onlar da biterse sorular tekrar eder.", el(17.0), renk(0xa4461c));
+                }
+            });
+            baslat = Dugme::ana("Rolleri seç").goster(ui, c).clicked();
+        });
+        if baslat {
+            self.git(Ekran::Roller);
+        }
+    }
+
+    fn roller(&mut self, ui: &mut Ui) {
+        let seri = self.ekran == Ekran::Seri;
+        let mutasyon = !seri && self.kayit.ayar.mutasyon;
+        let mut secilen = None;
+        sutun(ui, "roller", 560.0, |ui| {
+            if seri {
+                yazi(ui, "Seri modu", el(36.0), VURGU_GOLGE);
+                yazi(ui, "Her karşılaşmada sana ve bota aynı 3 soru gelir. Kazandıkça serin artar ve bot güçlenir; ilk yenilgide oyun biter.", el(18.0), SOLUK);
+            } else {
+                yazi(ui, "Rolünü seç", el(36.0), VURGU_GOLGE);
+                yazi(ui, format!("Kalan rollerden {} tanesini bilgisayar alacak.", self.kayit.ayar.grup - 1), el(18.0), SOLUK);
+            }
+            for cift in Rol::HEPSI.chunks(2) {
+                ui.columns(2, |s| {
+                    for (ui, &r) in s.iter_mut().zip(cift) {
+                        let alt = match (seri, r) {
+                            (false, _) => r.bilgi(),
+                            (true, Rol::Savunma) => "Savunan ol: bütün vücut senin, organlarını koru.",
+                            (true, _) => "Saldıran ol: bir uçtan gir, vücudu organ organ al.",
+                        };
+                        if rol_karti(ui, &mut self.cizim, r, alt).clicked() {
+                            secilen = Some(r);
+                        }
+                        if mutasyon && Dugme::ikinci("Mutasyonu öğren").simge(simge::DNA, 0xffe4c7, 0x4a2c1f).boy(17.0, 40.0).goster(ui, &mut self.cizim).clicked() {
+                            self.kart = Some(Kart::Mutasyon(r));
+                        }
+                    }
+                });
+            }
+            if seri {
+                let a = &self.kayit.ayar;
+                let s = a.sinif.iter().map(|s| format!("{s}.")).collect::<Vec<_>>().join(", ");
+                kart(ui, ZEMIN2, |ui| {
+                    yazi(ui, format!("Sorular: {s} sınıf, {}. Soru başına {} sn.", a.zorluk.map_or("Karışık", Zorluk::ad).to_lowercase(), a.sure), el(18.0), MUREKKEP);
+                    yazi(ui, "Bunları “Tek cihazda oyna” ekranındaki ayarlar belirler.", el(16.0), SOLUK);
+                });
+            }
+        });
+        if let Some(r) = secilen {
+            let ayar = self.kayit.ayar.clone();
+            let tohum = rand::random();
+            self.oyna(if seri { Yurutucu::seri(ayar, r, tohum) } else { Yurutucu::oyun(ayar, r, tohum) });
+        }
+    }
+
+    // ---------- Oyun ve sonu ----------
+
+    fn masa_ekrani(&mut self, ui: &mut Ui) {
+        let durdu = self.kart.is_some();
+        let Some(m) = &mut self.masa else { return self.git(Ekran::Ana) };
+        if !m.goster(ui, &mut self.cizim, &self.ses, durdu) {
+            return;
+        }
+        let durum = m.y.durum().clone();
+        self.masa = None;
+        let ben = durum.ben;
+        let (yeni_rekor, sevinc) = if durum.faz == Faz::Seri {
+            let y = self.kayit.rekor.seri_bitti(durum.seri, durum.dogru, ben);
+            (y, y || durum.tum_vucut() == Some(ben))
+        } else {
+            (self.kayit.rekor.oyun_bitti(durum.puan(ben), ben, durum.siralama()[0] == ben), true)
+        };
+        self.ses.cal(if sevinc { Tur::Kazan } else { Tur::Yanlis });
+        self.son = Some(Son { durum, yeni_rekor, bas: ui.input(|i| i.time) });
+        self.git(Ekran::Son);
+        ui.ctx().request_repaint();
+    }
+
+    fn son_ekrani(&mut self, ui: &mut Ui) {
+        let Some(son) = &self.son else { return self.git(Ekran::Ana) };
+        let d = &son.durum;
+        let t = (ui.input(|i| i.time) - son.bas) as f32;
+        let seri = d.faz == Faz::Seri;
+        let sira = d.siralama();
+        let c = &mut self.cizim;
+        let mut hedef = None;
+        sutun(ui, "son", 520.0, |ui| {
+            if seri {
+                let saldiran = d.ben != Rol::Savunma;
+                let tam = saldiran && d.tum_vucut() == Some(d.ben);
+                yazi_orta(ui, if tam { "Bütün vücut senin!" } else { "Seri bitti" }, el(40.0), VURGU_GOLGE);
+                ui.vertical_centered(|ui| rol_koy(ui, c, d.ben, 90.0));
+                yazi_orta(ui, d.seri.to_string(), el(72.0), MUREKKEP);
+                yazi_orta(ui, format!("{} · {} doğru cevap", if saldiran { "organ aldın" } else { "saldırı savuşturdun" }, d.dogru), el(20.0), MUREKKEP);
+                if let (false, Some(r)) = (son.yeni_rekor, self.kayit.rekor.seri_yeri(d.ben)) {
+                    yazi_orta(ui, format!("Rekorun: {}", r.deger), el(18.0), SOLUK);
+                }
+            } else {
+                let (baslik, mesaj) = son_yazisi(d, &sira);
+                yazi_orta(ui, baslik, el(36.0), VURGU_GOLGE);
+                yazi_orta(ui, mesaj, el(18.0), SOLUK);
+                podyum(ui, c, d, &sira, t);
+                for (i, &p) in sira.iter().enumerate() {
+                    kart(ui, KART, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(format!("{}", i + 1)).font(el(24.0)));
+                            rol_koy(ui, c, p, 42.0);
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                yazi(ui, d.adi(p), el(20.0), MUREKKEP);
+                                yazi(ui, if d.elendi[p as usize] { "oyun dışı".into() } else { format!("{} organ", d.bolgeleri(p).len()) }, el(16.0), SOLUK);
+                            });
+                            let r = ui.max_rect();
+                            ui.painter().text(pos2(r.right(), r.center().y), Align2::RIGHT_CENTER, format!("{} puan", d.puan(p)), el(21.0), MUREKKEP);
+                        });
+                    });
+                }
+            }
+            if son.yeni_rekor {
+                yazi_orta(ui, if seri { "Yeni rekor!" } else { "Yeni puan rekoru!" }, el(24.0), renk(0x2f7d4a));
+            }
+            if Dugme::ana(if seri { "Tekrar oyna" } else { "Yeni oyun kur" }).goster(ui, c).clicked() {
+                hedef = Some(if seri { Ekran::Seri } else { Ekran::Kurulum });
+            }
+            let alt = if d.yanlis.is_empty() { "hiç yanlış yok".to_string() } else { format!("{} soru", d.yanlis.len()) };
+            if Dugme::ikinci("Yanlışlarım").alt(&alt).goster(ui, c).clicked() {
+                hedef = Some(Ekran::Yanlislar);
+            }
+            if Dugme::ikinci("Ana menü").goster(ui, c).clicked() {
+                hedef = Some(Ekran::Ana);
+            }
+        });
+        let kutla = if seri { son.yeni_rekor || d.tum_vucut() == Some(d.ben) } else { true };
+        if kutla && t < 5.0 {
+            konfeti(ui, t, rol_renk(if seri { d.ben } else { sira[0] }));
+            ui.ctx().request_repaint();
+        }
+        if let Some(e) = hedef {
+            self.git(e);
+        }
+    }
+
+    fn yanlislar(&mut self, ui: &mut Ui) {
+        sutun(ui, "yanlis", 560.0, |ui| {
+            yazi(ui, "Yanlışlarım", el(36.0), VURGU_GOLGE);
+            match &self.son {
+                Some(s) if !s.durum.yanlis.is_empty() => s.durum.yanlis.iter().for_each(|y| yanlis_karti(ui, y)),
+                _ => {
+                    yazi(ui, "Bu oyunda hiç yanlış yapmadın.", el(20.0), MUREKKEP);
+                }
+            }
+        });
+    }
+
+    // ---------- Günün soruları ----------
+
+    fn gunluk_ekrani(&mut self, ui: &mut Ui) {
+        let tarih = bugun();
+        let Some(g) = &mut self.gunluk else {
+            return sutun(ui, "gunluk", 560.0, |ui| {
+                yazi(ui, "Günün soruları", el(36.0), VURGU_GOLGE);
+                yazi(ui, tarih_uzun(&tarih), el(19.0), SOLUK);
+                yazi(ui, "Sınıfını seç. Her soruda cevabını ver, doğrusunu ve açıklamasını gör. Aynı gün herkese aynı sorular gelir.", el(18.0), MUREKKEP);
+                for s in SINIFLAR {
+                    let alt = match self.kayit.gunluk.get(&tarih).and_then(|g| g.get(&s)) {
+                        Some(d) => format!("Bugünkü en iyi: {d}/{GUN_ADET}"),
+                        None => format!("{GUN_ADET} soru"),
+                    };
+                    if Dugme::ikinci(&format!("{s}. sınıf")).alt(&alt).boy(23.0, 64.0).goster(ui, &mut self.cizim).clicked() {
+                        let mut r = rand::rng();
+                        let mut sorular: Vec<_> = gunun_sorulari(&tarih, s).into_iter().map(|q| {
+                            let mut sira = [0, 1, 2, 3];
+                            sira.shuffle(&mut r);
+                            (q, sira)
+                        }).collect();
+                        sorular.shuffle(&mut r);
+                        self.gunluk = Some(Gunluk { sinif: s, sorular, i: 0, dogru: 0, secilen: None, yanlis: vec![], bitti: None });
+                    }
+                }
+            });
+        };
+        let top = g.sorular.len();
+        let mut kapat = None;
+        if let Some(yeni) = g.bitti {
+            sutun(ui, "gunluk-son", 560.0, |ui| {
+                yazi_orta(ui, format!("{}. sınıf", g.sinif), el(22.0), SOLUK);
+                yazi_orta(ui, format!("{} / {top}", g.dogru), el(64.0), MUREKKEP);
+                yazi_orta(ui, "doğru", el(22.0), MUREKKEP);
+                if yeni {
+                    yazi_orta(ui, "Bugünkü en iyi sonucun!", el(22.0), renk(0x2f7d4a));
+                }
+                if Dugme::ana("Başka sınıf").goster(ui, &mut self.cizim).clicked() {
+                    kapat = Some(Ekran::Gunluk);
+                }
+                if Dugme::ikinci("Ana menü").goster(ui, &mut self.cizim).clicked() {
+                    kapat = Some(Ekran::Ana);
+                }
+                if !g.yanlis.is_empty() {
+                    yazi(ui, "Yanlışların", el(26.0), MUREKKEP);
+                }
+                g.yanlis.iter().for_each(|y| yanlis_karti(ui, y));
+            });
+        } else {
+            let (q, sira) = g.sorular[g.i];
+            let mut secim = None;
+            let mut ileri = false;
+            sutun(ui, "gunluk-soru", 560.0, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{}. sınıf · {} / {top}", g.sinif, g.i + 1)).font(el(20.0)));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(format!("{} doğru", g.dogru)).font(el(20.0))));
+                });
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
+                ui.painter().rect_filled(r, 5, CIZGI);
+                ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(r.width() * g.i as f32 / top as f32, 10.0)), 5, VURGU2);
+                kart(ui, KART, |ui| {
+                    yazi(ui, format!("{} · {}", q.konu, q.zorluk.ad()), el(16.0), SOLUK);
+                    yazi(ui, q.soru.as_str(), kalin(20.0), MUREKKEP);
+                });
+                for (i, &k) in sira.iter().enumerate() {
+                    let hal = match g.secilen {
+                        Some(_) if k == q.dogru => Hal::Dogru,
+                        Some(s) if s == k => Hal::Yanlis,
+                        _ => Hal::Normal,
+                    };
+                    let tus = [Key::Num1, Key::Num2, Key::Num3, Key::Num4][i];
+                    if (secenek(ui, i, &q.secenekler[k], hal, g.secilen.is_none()).clicked() || ui.input(|x| x.key_pressed(tus))) && g.secilen.is_none() {
+                        secim = Some(k);
+                    }
+                }
+                if g.secilen.is_some() {
+                    kart(ui, KART, |ui| {
+                        yazi(ui, q.aciklama.as_str(), duz(16.0), MUREKKEP);
+                        yazi(ui, format!("Kaynak: {}", q.kaynak), duz(13.0), SOLUK);
+                    });
+                    let d = Dugme::ana(if g.i + 1 < top { "Sonraki soru" } else { "Sonucu gör" }).goster(ui, &mut self.cizim);
+                    ileri = d.clicked() || ui.input(|i| i.key_pressed(Key::Enter));
+                }
+            });
+            if let Some(k) = secim {
+                g.secilen = Some(k);
+                if k == q.dogru {
+                    g.dogru += 1;
+                } else {
+                    g.yanlis.push(Yanlis { soru: q, secilen: Some(k) });
+                }
+                self.ses.cal(if k == q.dogru { Tur::Dogru } else { Tur::Yanlis });
+            }
+            if ileri {
+                g.secilen = None;
+                g.i += 1;
+                if g.i == top {
+                    g.bitti = Some(self.kayit.gunluk_yaz(&tarih, g.sinif, g.dogru));
+                    self.kayit.yaz();
+                    if g.dogru as usize == top {
+                        self.ses.cal(Tur::Kazan);
+                    }
+                }
+            }
+        }
+        if let Some(e) = kapat {
+            self.gunluk = None;
+            self.git(e);
+        }
+    }
+
+    // ---------- Rekorlar ----------
+
+    fn rekorlar(&mut self, ui: &mut Ui) {
+        let r = self.kayit.rekor.clone();
+        let c = &mut self.cizim;
+        let mut sifirla = false;
+        sutun(ui, "rekor", 520.0, |ui| {
+            yazi(ui, "Rekorlarım", el(36.0), VURGU_GOLGE);
+            yazi(ui, "Yalnızca bu cihazda saklanır.", el(18.0), SOLUK);
+            let mut satir = |rol: Rol, ad: &str, alt: String, deger: Option<i32>| {
+                kart(ui, KART, |ui| {
+                    ui.horizontal(|ui| {
+                        rol_koy(ui, c, rol, 44.0);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            yazi(ui, ad, el(20.0), MUREKKEP);
+                            yazi(ui, alt, el(16.0), SOLUK);
+                        });
+                        let k = ui.max_rect();
+                        let (t, boy, r) = deger.map_or(("henüz yok".into(), 17.0, SOLUK), |d| (d.to_string(), 28.0, MUREKKEP));
+                        ui.painter().text(pos2(k.right(), k.center().y), Align2::RIGHT_CENTER, t, el(boy), r);
+                    });
+                });
+            };
+            let mut rekor = |yedek: Rol, ad: &str, mod_: &str, x: &Option<Rekor>| match x {
+                Some(x) => satir(x.rol, ad, format!("{mod_} · {} · {}", x.rol.ad(), x.tarih), Some(x.deger)),
+                None => satir(yedek, ad, mod_.into(), None),
+            };
+            rekor(Rol::Virus, "En yüksek puan", "Tek cihazda oyun", &r.en_iyi);
+            rekor(Rol::Bakteri, "En uzun saldırı serisi", "Seri modu", &r.saldiri);
+            rekor(Rol::Savunma, "En uzun savunma serisi", "Seri modu", &r.savunma);
+            rekor(Rol::Mantar, "Bir seride en çok doğru", "Seri modu", &r.dogru);
+            satir(Rol::Savunma, "Kazanılan oyunlar", format!("Oynanan {} oyundan", r.oyun), Some(r.kazanma as i32));
+            let t = if self.sifirla_onay { "Emin misin? Silmek için tekrar bas" } else { "Rekorları sıfırla" };
+            sifirla = Dugme::ikinci(t).goster(ui, c).clicked();
+        });
+        if sifirla {
+            if self.sifirla_onay {
+                self.kayit.rekor = Rekorlar::default();
+                self.kayit.yaz();
+            }
+            self.sifirla_onay = !self.sifirla_onay;
+        }
+    }
+
+    // ---------- Kartlar ----------
+
+    fn kart_goster(&mut self, ctx: &Context) {
+        let Some(k) = self.kart else { return };
+        let c = &mut self.cizim;
+        let mut kapat = false;
+        let mut cik = false;
+        pencere(ctx, "kart", |ui| match k {
+            Kart::Kurallar => {
+                yazi_orta(ui, "Nasıl oynanır?", el(32.0), VURGU_GOLGE);
+                for (b, t) in [
+                    ("1. Başlangıç", "Her grup vücudun bir ucundan başlar."),
+                    ("2. Yerleşme", "Herkese aynı soru gelir. Doğru bilenler hız sırasıyla boş organlara yerleşir; vücut dolana kadar sürer."),
+                    ("3. Yayılma", "Her turda bir sıra sorusu gelir; herkes sırayla saldırır: önce doğru bilenler hız sırasıyla, sonra yanlış bilenler. Saldıran komşu bir rakip organı seçer. Organın sahibiyle aynı soruyu cevaplar; hızlı doğru bilen organı alır. (Ayarlarda savunma açıksa 3 soruluk karşılaşma olur.)"),
+                    ("Kazanan", "Bütün vücudu ele geçiren grup kazanır. 30 turda kimse alamazsa en çok puanı toplayan kazanır."),
+                    ("Klavye", "1-4 ile cevapla, Enter ile devam et, Esc ile menüyü aç."),
+                ] {
+                    yazi(ui, b, el(21.0), MUREKKEP);
+                    yazi(ui, t, el(17.0), SOLUK);
+                }
+                kapat = Dugme::ana("Tamam").goster(ui, c).clicked();
+            }
+            Kart::Mutasyon(r) => {
+                let m = r.mutasyon();
+                yazi_orta(ui, format!("Mutasyon · {}", r.ad()), el(17.0), VURGU_GOLGE);
+                ui.vertical_centered(|ui| rol_koy(ui, c, r, 56.0));
+                yazi_orta(ui, m.ad, el(32.0), MUREKKEP);
+                yazi_orta(ui, m.tur, el(17.0), renk(r.renk().1));
+                yazi(ui, m.kisa, el(18.0), SOLUK);
+                kart(ui, ZEMIN2, |ui| {
+                    yazi(ui, "Biliyor muydun?", kalin(15.0), MUREKKEP);
+                    yazi(ui, m.bio, duz(15.0), MUREKKEP);
+                });
+                kapat = Dugme::ana("Anladım").goster(ui, c).clicked();
+            }
+            Kart::Menu => {
+                yazi_orta(ui, "Oyun duraklatıldı", el(32.0), MUREKKEP);
+                yazi_orta(ui, "Ana menüye dönersen bu oyun biter.", el(18.0), SOLUK);
+                kapat = Dugme::ana("Oyuna devam et").goster(ui, c).clicked();
+                cik = Dugme::ikinci("Ana menüye dön").goster(ui, c).clicked();
+            }
+            Kart::Ses => {
+                let s = &mut self.kayit.ses;
+                yazi_orta(ui, "Ses", el(32.0), MUREKKEP);
+                anahtar(ui, "Müzik", &mut s.muzik);
+                ui.add_enabled_ui(s.muzik, |ui| {
+                    ui.spacing_mut().slider_width = ui.available_width();
+                    ui.add(Slider::new(&mut s.seviye, 0.0..=1.0).show_value(false));
+                });
+                anahtar(ui, "Ses efektleri", &mut s.efekt);
+                (self.ses.muzik_acik, self.ses.efekt_acik, self.ses.seviye) = (s.muzik, s.efekt, s.seviye);
+                kapat = Dugme::ana("Tamam").goster(ui, c).clicked();
+            }
+        });
+        if cik {
+            self.masa = None;
+            self.git(Ekran::Ana);
+        }
+        if kapat || cik {
+            self.kart = None;
+            self.kayit.yaz();
+        }
+    }
+}
+
+impl eframe::App for Uygulama {
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        self.ses.guncelle();
+        if ui.input(|i| i.key_pressed(Key::Escape)) {
+            match self.kart {
+                Some(_) => {
+                    self.kart = None;
+                    self.kayit.yaz();
+                }
+                None => self.geri(),
+            }
+        }
+        ui.painter().rect_filled(ui.ctx().content_rect(), 0, ZEMIN);
+        self.ust_cubuk(ui);
+        match self.ekran {
+            Ekran::Ana => self.ana(ui),
+            Ekran::Kurulum => self.kurulum(ui),
+            Ekran::Roller | Ekran::Seri => self.roller(ui),
+            Ekran::Masa => self.masa_ekrani(ui),
+            Ekran::Son => self.son_ekrani(ui),
+            Ekran::Yanlislar => self.yanlislar(ui),
+            Ekran::Gunluk => self.gunluk_ekrani(ui),
+            Ekran::Rekorlar => self.rekorlar(ui),
+        }
+        self.kart_goster(&ui.ctx().clone());
+    }
+
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.kayit.yaz();
+    }
+}
+
+// ---------- Ortak parçalar ----------
+
+fn baslik(ui: &mut Ui, t: &str, alt: &str) {
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(t).font(el(22.0)));
+        ui.label(RichText::new(alt).font(el(16.0)).color(SOLUK));
+    });
+}
+
+fn konular(ui: &mut Ui, c: &mut Cizim, a: &mut Ayar, acik: &mut HashSet<(u8, &'static str)>) {
+    let gruplar = tema_gruplari(&a.sinif);
+    let tum: usize = gruplar.iter().flat_map(|g| &g.konular).map(|k| k.1).sum();
+    if Dugme::secenek("Hepsi", a.konu.is_empty()).alt(&format!("{tum} soru")).goster(ui, c).clicked() {
+        a.konu.clear();
+    }
+    let degistir = |a: &mut Ayar, l: &[&str]| {
+        if l.iter().all(|k| a.konu.iter().any(|x| x == k)) {
+            a.konu.retain(|x| !l.contains(&x.as_str()));
+        } else {
+            for k in l {
+                if !a.konu.iter().any(|x| x == k) {
+                    a.konu.push(k.to_string());
+                }
+            }
+        }
+    };
+    for g in &gruplar {
+        let adlar: Vec<&str> = g.konular.iter().map(|k| k.0).collect();
+        let secili = adlar.iter().filter(|k| a.konu.iter().any(|x| x == *k)).count();
+        let anahtar = (g.sinif, g.tema);
+        let acildi = acik.contains(&anahtar);
+        ui.horizontal(|ui| {
+            let en = ui.available_width() - 60.0;
+            ui.allocate_ui(vec2(en, 0.0), |ui| {
+                ui.set_width(en);
+                let ad = format!("{}. sınıf · {}", g.sinif, g.tema);
+                let n: usize = g.konular.iter().map(|k| k.1).sum();
+                let alt = if secili > 0 { format!("{n} soru · {secili}/{} konu seçili", adlar.len()) } else { format!("{n} soru · {} konu · hepsini seç", adlar.len()) };
+                if Dugme::secenek(&ad, secili == adlar.len()).alt(&alt).goster(ui, c).clicked() {
+                    degistir(a, &adlar);
+                }
+            });
+            if hap(ui, c, if acildi { simge::YUKARI } else { simge::ASAGI }, "").on_hover_text(if acildi { "Konuları gizle" } else { "Konuları göster" }).clicked() {
+                if acildi { acik.remove(&anahtar) } else { acik.insert(anahtar) };
+            }
+        });
+        if acildi {
+            izgara(ui, 2, &g.konular, |ui, &(k, n)| {
+                if Dugme::secenek(k, a.konu.iter().any(|x| x == k)).alt(&format!("{n} soru")).boy(17.0, 66.0).goster(ui, c).clicked() {
+                    degistir(a, &[k]);
+                }
+            });
+        }
+    }
+}
+
+fn rol_karti(ui: &mut Ui, c: &mut Cizim, r: Rol, alt: &str) -> Response {
+    let en = ui.available_width();
+    let mut is = text::LayoutJob { halign: Align::Center, wrap: text::TextWrapping::wrap_at_width(en - 20.0), ..Default::default() };
+    is.append(r.ad(), 0.0, TextFormat::simple(el(22.0), MUREKKEP));
+    is.append("\n", 0.0, TextFormat::simple(el(16.0), SOLUK));
+    is.append(alt, 0.0, TextFormat::simple(el(16.0), SOLUK));
+    let g = ui.painter().layout_job(is);
+    let (yer, cevap) = ui.allocate_exact_size(vec2(en, 206.0), Sense::click());
+    cevap.widget_info(|| WidgetInfo::labeled(accesskit::Role::Button, true, r.ad()));
+    let k = Rect::from_min_size(yer.min, vec2(en, 202.0));
+    let p = ui.painter();
+    golgeli(p, k, 20, if cevap.hovered() || cevap.has_focus() { renk(0xfff1e0) } else { KART }, CIZGI, 4.0);
+    p.rect_stroke(k, 20, Stroke::new(if cevap.has_focus() { 5.0 } else { 3.0 }, rol_renk(r)), StrokeKind::Inside);
+    rol_ciz(p, c, r, pos2(k.center().x, k.top() + 56.0), 76.0);
+    p.galley(pos2(k.center().x, k.top() + 100.0), g, MUREKKEP);
+    cevap.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+fn yanlis_karti(ui: &mut Ui, y: &Yanlis) {
+    let q = y.soru;
+    kart(ui, KART, |ui| {
+        yazi(ui, q.soru.as_str(), kalin(17.0), MUREKKEP);
+        yazi(ui, y.secilen.map_or("Süre doldu".into(), |k| format!("Senin cevabın: {}", q.secenekler[k])), duz(16.0), YANLIS);
+        yazi(ui, format!("Doğrusu: {}", q.secenekler[q.dogru]), duz(16.0), renk(0x2f7d4a));
+        yazi(ui, q.aciklama.as_str(), duz(15.0), SOLUK);
+        yazi(ui, format!("Kaynak: {}", q.kaynak), duz(13.0), SOLUK);
+    });
+}
+
+fn son_yazisi(d: &Durum, sira: &[Rol]) -> (String, String) {
+    if let Some(k) = d.tum_vucut() {
+        return if k == Rol::Savunma {
+            ("Savunma Hücreleri bütün vücudu korudu!".into(), "Vücut tamamen iyileşti: bütün mikroplar temizlendi.".into())
+        } else {
+            (format!("{} bütün vücudu ele geçirdi!", k.ad()), format!("Bütün organlar {} grubunun eline geçti.", k.ad()))
+        };
+    }
+    let ilk: Vec<_> = sira.iter().filter(|&&p| d.puan(p) == d.puan(sira[0])).map(|p| p.ad()).collect();
+    let baslik = if ilk.len() > 1 { format!("{} berabere", ilk.join(" ve ")) } else { format!("{} kazandı", ilk[0]) };
+    let savunma = d.bolgeleri(Rol::Savunma).len();
+    let ek = if savunma * 2 >= BOLGE_SAYISI { "Savunma hücreleri organların en az yarısını korudu." } else { "Mikroplar organların yarısından fazlasına yerleşti." };
+    (baslik, format!("Tur sınırına gelindi ve kimse bütün vücudu alamadı; en çok puanı toplayan kazandı. {ek}"))
+}
+
+fn podyum(ui: &mut Ui, c: &mut Cizim, d: &Durum, sira: &[Rol], t: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 240.0), Sense::hover());
+    let p = ui.painter();
+    for (yer, i) in [1usize, 0, 2].into_iter().enumerate() {
+        let Some(&rol) = sira.get(i) else { continue };
+        let boy = [120.0, 86.0, 62.0][i] * yumusak((t - 0.2 - i as f32 * 0.15) / 0.7);
+        let x = r.center().x + (yer as f32 - 1.0) * 126.0;
+        let blok = Rect::from_min_max(pos2(x - 58.0, r.bottom() - boy), pos2(x + 58.0, r.bottom()));
+        p.rect_filled(blok, 10, rol_renk(rol));
+        if boy > 40.0 {
+            p.text(blok.center(), Align2::CENTER_CENTER, i + 1, el(30.0), BEYAZ);
+        }
+        let zipla = if i == 0 { 10.0 * (t * 5.0).sin().abs() } else { 0.0 };
+        rol_ciz(p, c, rol, pos2(x, blok.top() - 52.0 - zipla), if i == 0 { 78.0 } else { 58.0 });
+        p.text(pos2(x, blok.top() - 4.0), Align2::CENTER_BOTTOM, if rol == d.ben { "sen" } else { "" }, el(16.0), SOLUK);
+    }
+}
+
+fn konfeti(ui: &Ui, t: f32, ana: Color32) {
+    let ekran = ui.ctx().content_rect();
+    let p = ui.ctx().layer_painter(LayerId::new(Order::Foreground, Id::unique("konfeti")));
+    let renkler = [ana, VURGU, renk(0xf2b705), renk(0x2f7de1), renk(0x3fa34d), renk(0xe5383b)];
+    for i in 0..70u32 {
+        let r = |tuz: u32| ((i.wrapping_mul(2654435761) ^ tuz.wrapping_mul(0x9E3779B1)).wrapping_mul(0x85EBCA6B) >> 16) as f32 / 65536.0;
+        let y = (t - r(1) * 1.2) / (2.2 + r(2) * 1.6);
+        if !(0.0..1.0).contains(&y) {
+            continue;
+        }
+        let m = pos2(ekran.left() + r(3) * ekran.width(), ekran.top() - 20.0 + y * (ekran.height() + 40.0));
+        let a = Vec2::angled(r(4) * 6.0 + t * (3.0 + 4.0 * r(5)));
+        let (u, v) = (a * 5.0, a.rot90() * 7.0);
+        p.add(Shape::convex_polygon(vec![m - u - v, m + u - v, m + u + v, m - u + v], renkler[i as usize % 6], Stroke::NONE));
+    }
+}
