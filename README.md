@@ -4,7 +4,7 @@ Lise biyoloji (9, 10 ve 11. sınıf) bilgi yarışması. Virüs, Bakteri, Mantar
 
 Oyunun [HTML sürümünden](https://github.com/biologist966/biyoloji2204) ayrı bir projedir; o sürüm olduğu gibi durur. Burada oyunun kodu baştan Rust ile yazıldı, tarayıcı kullanılmaz.
 
-## İndir (0.4.0)
+## İndir (0.4.1)
 
 - Android telefon ve tablet: [CebimdekiBiyoloji.apk](https://github.com/biologist966/rustbiyoloji2204/raw/main/indir/CebimdekiBiyoloji.apk)
 - Windows: [CebimdekiBiyoloji.exe](https://github.com/biologist966/rustbiyoloji2204/raw/main/indir/CebimdekiBiyoloji.exe)

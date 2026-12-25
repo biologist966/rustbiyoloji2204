@@ -1,12 +1,15 @@
 package com.biologist966.cebimdekibiyolojirust;
 
 import android.app.AlertDialog;
+import android.app.KeyguardManager;
 import android.app.NativeActivity;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.media.AudioAttributes;
@@ -16,6 +19,7 @@ import android.media.SoundPool;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.Process;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -57,6 +61,8 @@ public class AnaEtkinlik extends NativeActivity {
     private final int[] efektNo = new int[EFEKT_SAYISI];
     private MediaPlayer muzik;
     private boolean onde;
+    /** Pencere öne geçince odak aldı mı: kilit ekranının arkasında açılan uygulama almaz. */
+    private boolean odaklandi;
     private boolean muzikAcik;
     private boolean odakVar;
     private float seviye;
@@ -66,9 +72,21 @@ public class AnaEtkinlik extends NativeActivity {
         muzikGuncelle();
     };
 
+    /** Bazı telefonlar uygulamayı kilit ekranının arkasında da "önde" sayar; ekran ve kilit ayrıca dinlenir. */
+    private final BroadcastReceiver ekranDinle = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            muzikGuncelle();
+        }
+    };
+
     @Override
     protected void onCreate(Bundle kayit) {
         super.onCreate(kayit);
+        IntentFilter ekran = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        ekran.addAction(Intent.ACTION_SCREEN_ON);
+        ekran.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(ekranDinle, ekran);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         View kok = getWindow().getDecorView();
         if (Build.VERSION.SDK_INT >= 30) {
@@ -121,13 +139,25 @@ public class AnaEtkinlik extends NativeActivity {
     protected void onResume() {
         super.onResume();
         onde = true;
+        odaklandi = hasWindowFocus();
         durum(true);
         muzikGuncelle();
     }
 
     @Override
+    public void onWindowFocusChanged(boolean odakta) {
+        super.onWindowFocusChanged(odakta);
+        // Odağın gitmesi (yazma penceresi, bildirim çubuğu) müziği kesmez; onu onPause keser
+        if (odakta && !odaklandi) {
+            odaklandi = true;
+            muzikGuncelle();
+        }
+    }
+
+    @Override
     protected void onPause() {
         onde = false;
+        odaklandi = false;
         durum(false);
         muzikGuncelle();
         super.onPause();
@@ -135,6 +165,7 @@ public class AnaEtkinlik extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        unregisterReceiver(ekranDinle);
         sesleriBirak();
         // Rust olay döngüsü süreç başına bir kez kurulabilir ve kapanmayı beklemez:
         // süreç bırakılırsa ekran donar. Ayar ve rekorlar değiştikleri an yazıldığı için kayıp olmaz.
@@ -160,11 +191,18 @@ public class AnaEtkinlik extends NativeActivity {
         ((AudioManager) getSystemService(Context.AUDIO_SERVICE)).abandonAudioFocus(odakDinle);
     }
 
+    /** Uygulama gerçekten önde, ekran açık ve telefon kilitsiz mi; değilse hiçbir ses çalmaz. */
+    private boolean sesCikabilir() {
+        PowerManager guc = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        KeyguardManager kilit = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        return onde && odaklandi && guc.isInteractive() && !kilit.isKeyguardLocked();
+    }
+
     @SuppressWarnings("deprecation")
     private void muzikGuncelle() {
         if (muzik == null) return;
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        boolean istenen = onde && muzikAcik;
+        boolean istenen = muzikAcik && sesCikabilir();
         try {
             if (istenen && !odakVar && !muzik.isPlaying()) {
                 odakVar = am.requestAudioFocus(odakDinle, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
@@ -178,7 +216,8 @@ public class AnaEtkinlik extends NativeActivity {
             if (cal && !muzik.isPlaying()) muzik.start();
             if (!cal && muzik.isPlaying()) muzik.pause();
         } catch (IllegalStateException e) {
-            // Oynatıcı bozuldu: oyun müziksiz sürer
+            // Oynatıcı bozuldu: susturulur, oyun müziksiz sürer
+            muzik.release();
             muzik = null;
         }
     }
@@ -228,7 +267,7 @@ public class AnaEtkinlik extends NativeActivity {
     @SuppressWarnings("unused")
     public void efekt(int sira) {
         runOnUiThread(() -> {
-            if (efektler != null && onde) efektler.play(efektNo[sira], 0.8f, 0.8f, 1, 0, 1f);
+            if (efektler != null && sesCikabilir()) efektler.play(efektNo[sira], 0.8f, 0.8f, 1, 0, 1f);
         });
     }
 

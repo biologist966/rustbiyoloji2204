@@ -13,6 +13,8 @@ use std::collections::{HashMap, HashSet};
 
 /// Herkesin "Tamam" demesi en çok bu kadar beklenir (sn).
 pub const GEC_SINIRI: f64 = 30.0;
+/// Arkadaşla oyunda soru sonucundan sonra harita bu sürede (sn) kendiliğinden açılır.
+pub const OTO_SONUC: f64 = 8.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Telefon {
@@ -436,6 +438,7 @@ pub fn sonuc_oku(m: &Value, secenekler: &[String; 4], arkadas: bool) -> Option<S
         alt: duz_metin(arasi(win, "<span>", "</div>").unwrap_or("")),
         cevaplar,
         dugme: if arkadas { Some("Devam") } else { None },
+        oto: arkadas.then_some(OTO_SONUC),
         dogru,
         dogru_metin: secenekler[dogru].clone(),
         aciklama: metin(&m["aciklama"]),
@@ -467,6 +470,7 @@ mod testler {
                 GrupCevabi { rol: Rol::Virus, dogru: false, sure: None },
             ],
             dugme: Some("Devam"),
+            oto: Some(OTO_SONUC),
             dogru: 2,
             dogru_metin: "c".into(),
             aciklama: "Çünkü \"öyle\".".into(),

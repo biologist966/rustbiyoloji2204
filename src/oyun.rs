@@ -335,6 +335,8 @@ pub struct SoruSonucu {
     pub cevaplar: Vec<GrupCevabi>,
     /// `None`: devam etmeyi başka bir cihaz belirler.
     pub dugme: Option<&'static str>,
+    /// Kart bu kadar saniye sonra kendiliğinden kapanır.
+    pub oto: Option<f64>,
     pub dogru: usize,
     pub dogru_metin: String,
     pub aciklama: String,
@@ -387,6 +389,8 @@ pub enum Efekt {
     Yazi { yer: Nokta, yazi: String, renk: u32 },
     Parla(Bolge),
     MutasyonKarti { rol: Rol, ek: String },
+    /// Grup oyundan çıktı.
+    Elendi(Rol),
 }
 
 /// Oyun ile ekranın ortak masası.
@@ -599,7 +603,7 @@ impl Masa {
         self.yay(json!({ "tip": "duyuru", "ust": ust, "baslik": oda::html(baslik), "metin": oda::html(&metin), "ek": oda::liste_html(&liste), "k": k }));
         self.gec_baslat(&k);
         self.iste(Adim::Duyuru { ust: ust.into(), baslik: baslik.into(), metin, liste, tamam: true }).await;
-        self.herkesi_bekle().await;
+        self.herkesi_bekle(self.saat.get() + oda::GEC_SINIRI).await;
         self.yay(json!({ "tip": "duyuruKapat" }));
     }
 
@@ -622,11 +626,11 @@ impl Masa {
     fn gec_baslat(&self, k: &str) {
         self.oda(|o| o.gec_baslat(k));
     }
-    /// Herkes "Tamam" diyene kadar bekler; son basılan kart ekranda kalır.
-    async fn herkesi_bekle(&self) {
+    /// Herkes "Tamam" diyene ya da oyun saati `bitis` olana kadar bekler; son basılan kart ekranda kalır.
+    async fn herkesi_bekle(&self, bitis: f64) {
         let kalan = || self.oda(|o| o.gec_kalan()).unwrap_or(0);
         if kalan() > 0 {
-            self.bekle_ki(self.saat.get() + oda::GEC_SINIRI, || {
+            self.bekle_ki(bitis, || {
                 let n = kalan();
                 self.degistir(|d| d.bekleyen = n);
                 (n == 0).then_some(())
@@ -791,6 +795,10 @@ impl Masa {
         self.degistir(|d| d.mut_kullandi[p as usize] = true);
         self.mut_karti(p, ek);
     }
+    fn elendi(&self, rol: Rol) {
+        self.ses(if self.d().ben == Some(rol) { crate::ses::Tur::Yanlis } else { crate::ses::Tur::Sira });
+        self.efekt(Efekt::Elendi(rol));
+    }
     fn mut_karti(&self, rol: Rol, ek: impl Into<String>) {
         let ek = ek.into();
         self.yay(json!({ "tip": "mutkart", "rol": rol, "id": rol.mutasyon().kimlik, "ek": ek }));
@@ -953,12 +961,14 @@ impl Masa {
 
     /// Sorunun sonucunu gösterir; herkes "Devam" diyene kadar bekler.
     async fn sonuc(&self, q: &Soru, cevaplar: Vec<GrupCevabi>, (ikon, baslik, alt, dugme): (Option<Rol>, String, String, &'static str)) {
+        let oto = (self.d().oda == OdaTuru::Arkadas).then_some(oda::OTO_SONUC);
         let s = SoruSonucu {
             ikon,
             baslik,
             alt,
             cevaplar,
             dugme: Some(dugme),
+            oto,
             dogru: q.dogru,
             dogru_metin: q.secenekler[q.dogru].clone(),
             aciklama: q.aciklama.clone(),
@@ -967,8 +977,10 @@ impl Masa {
         self.gec_baslat(&format!("s{}", self.soru_no.get()));
         let sinir = self.d().ayar.sure;
         self.yay(oda::sonuc_mesaji(&s, sinir));
-        self.iste(Adim::Sonuc(s)).await;
-        self.herkesi_bekle().await;
+        let bas = self.saat.get();
+        self.goster(Adim::Sonuc(s));
+        self.bekle_ki(oto.map_or(f64::INFINITY, |s| bas + s), || self.cevap.borrow_mut().take()).await;
+        self.herkesi_bekle(oto.map_or(self.saat.get() + oda::GEC_SINIRI, |s| bas + s)).await;
         self.yay(json!({ "tip": "kapat", "sNo": self.soru_no.get() }));
     }
 
@@ -1344,16 +1356,17 @@ async fn saldiri(m: &Masa, p: Rol, sirasi: usize, onde: &[Rol]) {
             format!("Karşılaşma {sk}. {} oyundan çıkıyor, organları {} grubuna geçiyor.", sahibi.ad(), p.ad()),
         );
         let devir = m.d().bolgeleri(sahibi);
-        m.degistir(|d| {
-            d.elendi[sahibi as usize] = true;
-            d.odak[sahibi as usize] = None;
-        });
+        m.degistir(|d| d.odak[sahibi as usize] = None);
         let deger = m.d().deger[id];
         m.yerles(p, id, deger, Some(kaynak)).await;
         for x in devir.into_iter().filter(|&x| x != id) {
             let deger = m.d().deger[x];
             m.yerles(p, x, deger, Some(BOLGELER[id].merkez)).await;
         }
+        m.degistir(|d| d.elendi[sahibi as usize] = true);
+        m.harita_yay();
+        m.elendi(sahibi);
+        m.bekle(3.0).await;
     }
 }
 
@@ -1458,18 +1471,21 @@ async fn uzak_akisi(m: Rc<Masa>) {
     let mut bekle = Beklenen::Hicbiri;
     // Son sorunun kendisi, numarası ve verilen cevap
     let mut soru: Option<(&'static Soru, u64, Option<usize>)> = None;
+    // Sonuç kartında kullanıcı dokunmazsa "Devam" bu anda kendiliğinden gider
+    let mut oto = f64::INFINITY;
     m.goster(Adim::Bos);
     loop {
         let olay = m
-            .bekle_ki(f64::INFINITY, || {
+            .bekle_ki(oto, || {
                 let gelen = m.gelen.borrow_mut().pop_front().map(Olay::Mesaj);
                 gelen.or_else(|| m.cevap.borrow_mut().take().map(Olay::Cevap))
             })
             .await
-            .unwrap();
+            .unwrap_or(Olay::Cevap(Cevap::Tamam));
         let v = match olay {
             Olay::Mesaj(v) => v,
             Olay::Cevap(c) => {
+                oto = f64::INFINITY;
                 m.uzak_cevap(&mut bekle, c, &mut soru);
                 continue;
             }
@@ -1483,7 +1499,14 @@ async fn uzak_akisi(m: Rc<Masa>) {
                 bekle = Beklenen::Hicbiri;
                 m.goster(Adim::Bos);
             }
-            "harita" => m.degistir(|d| oda::harita_oku(&v["S"], d)),
+            "harita" => {
+                let once = m.d().elendi;
+                m.degistir(|d| oda::harita_oku(&v["S"], d));
+                let simdi = m.d().elendi;
+                for r in Rol::HEPSI.into_iter().filter(|&r| simdi[r as usize] && !once[r as usize]) {
+                    m.elendi(r);
+                }
+            }
             "yerles" => {
                 if let (Some(p), Some(id)) = (p, id) {
                     m.uzak_yerles(p, id, v["deger"].as_i64().unwrap_or(0) as i32, oda::nokta_oku(&v["src"])).await;
@@ -1573,11 +1596,13 @@ async fn uzak_akisi(m: Rc<Masa>) {
                     }
                 }
                 bekle = if arkadas { Beklenen::Tamam(format!("s{no}")) } else { Beklenen::Hicbiri };
+                oto = s.oto.map_or(f64::INFINITY, |sn| m.saat.get() + sn);
                 m.goster(Adim::Sonuc(s));
             }
             "kapat" => {
                 if soru.is_none_or(|(_, no, _)| v["sNo"].as_u64().is_none_or(|n| n == no)) {
                     soru = None;
+                    oto = f64::INFINITY;
                     bekle = Beklenen::Hicbiri;
                     m.goster(Adim::Bos);
                 }
@@ -1855,11 +1880,15 @@ mod testler {
         soru: usize,
         sonuc: usize,
         secim: usize,
+        /// Son sonuç kartının açıldığı an ve en uzun açık kalan kart.
+        sonuc_t: Option<f64>,
+        en_uzun: f64,
+        elenen: Vec<Rol>,
     }
 
     impl Cihaz {
         fn yeni(y: Yurutucu, tohum: u64) -> Self {
-            Cihaz { y, adim: None, rng: StdRng::seed_from_u64(tohum), uyuyor: false, soru: 0, sonuc: 0, secim: 0 }
+            Cihaz { y, adim: None, rng: StdRng::seed_from_u64(tohum), uyuyor: false, soru: 0, sonuc: 0, secim: 0, sonuc_t: None, en_uzun: 0.0, elenen: vec![] }
         }
 
         fn kare(&mut self, saat: f64) {
@@ -1890,6 +1919,12 @@ mod testler {
                 }
             }
             if let Some(a) = self.y.ilerlet() {
+                if let Some(t) = self.sonuc_t.take() {
+                    self.en_uzun = self.en_uzun.max(saat - t);
+                }
+                if matches!(a, Adim::Sonuc(_)) {
+                    self.sonuc_t = Some(saat);
+                }
                 match &a {
                     Adim::Soru(t) => {
                         self.soru += 1;
@@ -1901,7 +1936,11 @@ mod testler {
                 }
                 self.adim = Some((a, saat));
             }
-            self.y.efektler();
+            for e in self.y.efektler() {
+                if let Efekt::Elendi(rol) = e {
+                    self.elenen.push(rol);
+                }
+            }
         }
     }
 
@@ -1958,17 +1997,22 @@ mod testler {
 
     #[test]
     fn arkadasla_oyun() {
+        let mut elenme = 0;
         for tohum in 0..12u64 {
             let ayar = Ayar { mutasyon: tohum % 2 == 0, savunma: tohum % 3 == 0, grup: 3, ..Ayar::default() };
             let l: &[(&str, Rol)] = if tohum % 4 < 2 { &[("t1", Rol::Virus)] } else { &[("t1", Rol::Virus), ("t2", Rol::Mantar), ("t3", Rol::Bakteri)] };
             let y = Yurutucu::oda_oyunu(ayar, oda(true, Some(Rol::Savunma), l), None, tohum);
             let (k, tel, _) = birlikte(y, l, tohum, |_, _, _| {});
             let d = k.y.durum();
+            assert_eq!(k.elenen.len(), d.elendi.iter().filter(|&&e| e).count(), "her elenme bir kez bildirilir");
+            elenme += k.elenen.len();
+            assert!(k.en_uzun < 3.0, "herkes basınca beklenmez: {}", k.en_uzun);
             assert_eq!(d.oyuncular.len(), (l.len() + 1).max(3));
             assert_eq!(tel.len(), l.len());
             for (_, t) in &tel {
                 let u = t.y.durum();
                 assert_eq!((&u.sahip, &u.deger, &u.oyuncular, u.hamle), (&d.sahip, &d.deger, &d.oyuncular, d.hamle), "telefon aynı haritayı görür");
+                assert_eq!(t.elenen, k.elenen, "elenmeyi herkes görür");
                 assert_eq!((t.soru, t.sonuc), (k.soru, k.sonuc), "her soru ve sonucu telefona ulaşır");
                 assert!(t.secim > 0 || u.elendi[u.ben.unwrap() as usize] || u.hamle < 2, "telefon hedef seçer");
                 assert_eq!(u.adi(Rol::Savunma), "Savunma Hücreleri (oda kurucusu)");
@@ -1976,6 +2020,7 @@ mod testler {
             assert_eq!(d.adi(Rol::Savunma), "Savunma Hücreleri (bu cihaz)");
             assert!(d.kayit.iter().any(|s| s.cevaplar.iter().filter(|c| c.1).count() == l.len() + 1));
         }
+        assert!(elenme > 0, "denemelerin hiçbirinde elenme olmadı");
     }
 
     #[test]
@@ -1995,7 +2040,14 @@ mod testler {
     fn uyuyan_ve_kopan_telefon() {
         let l = [("t1", Rol::Virus)];
         let kur = |t| Yurutucu::oda_oyunu(Ayar { grup: 2, mutasyon: true, ..Ayar::default() }, oda(true, Some(Rol::Bakteri), &l), None, t);
-        birlikte(kur(1), &l, 1, |_, _, tel| tel.iter_mut().for_each(|t| t.1.uyuyor = true));
+        let (k, tel, _) = birlikte(kur(1), &l, 1, |_, k, tel| {
+            // Kurucu da sonuç kartına dokunmaz: harita 8 saniyede kendiliğinden açılır
+            k.uyuyor = matches!(k.adim, Some((Adim::Sonuc(_), _)));
+            tel.iter_mut().for_each(|t| t.1.uyuyor = true);
+        });
+        for c in [&k, &tel[0].1] {
+            assert!((7.8..8.4).contains(&c.en_uzun), "sonuç kartı {} sn açık kaldı", c.en_uzun);
+        }
 
         let (mut koptu, mut dondu) = (false, false);
         let (k, _, _) = birlikte(kur(2), &l, 2, |saat, k, tel| {
