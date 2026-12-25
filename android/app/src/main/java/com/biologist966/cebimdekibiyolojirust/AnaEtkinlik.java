@@ -2,6 +2,8 @@ package com.biologist966.cebimdekibiyolojirust;
 
 import android.app.AlertDialog;
 import android.app.NativeActivity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -281,6 +283,14 @@ public class AnaEtkinlik extends NativeActivity {
             }
             pencere.show();
             kutu.requestFocus();
+        });
+    }
+
+    @SuppressWarnings("unused")
+    public void kopyala(String metin) {
+        runOnUiThread(() -> {
+            ClipboardManager pano = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (pano != null) pano.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), metin));
         });
     }
 

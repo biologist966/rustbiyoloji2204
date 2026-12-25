@@ -81,6 +81,11 @@ pub fn yazi_orta(ui: &mut Ui, t: impl Into<String>, f: FontId, renk: Color32) ->
     ui.vertical_centered(|ui| yazi(ui, t, f, renk)).inner
 }
 
+/// Panoya kopyalar.
+pub fn kopyala(ctx: &Context, t: String) {
+    if cfg!(target_os = "android") { telefon::kopyala(&t) } else { ctx.copy_text(t) }
+}
+
 /// Ekranda `r` alanına bir çizim koyar; çözünürlük ekranın piksel yoğunluğuna göre seçilir.
 pub fn resim(p: &Painter, c: &mut Cizim, hangi: Resim, r: Rect, birim: f32, tint: Color32) {
     if p.clip_rect().intersects(r) {
@@ -266,6 +271,18 @@ pub fn pencere<R>(ctx: &Context, ad: &str, ic: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
+/// Ekranın yalnızca bir parçasında (çoklu odadaki küçük oyun) `pencere` yerine: `alan`ın ortasında kart.
+pub fn ic_pencere<R>(ui: &mut Ui, alan: Rect, ic: impl FnOnce(&mut Ui) -> R) -> R {
+    let kimlik = ui.scope_id().with("ic-pencere");
+    let boy: f32 = ui.data(|d| d.get_temp(kimlik)).unwrap_or(300.0);
+    ui.painter().rect_filled(alan, 0, Color32::from_rgba_unmultiplied(0x4a, 0x2c, 0x1f, 90));
+    let r = Rect::from_center_size(alan.center(), vec2((alan.width() - 40.0).min(400.0), boy));
+    let kart_ui = &mut ui.new_child(UiBuilder::new().id_salt("ic-pencere").max_rect(r));
+    let c = Frame::new().fill(KART).corner_radius(22).inner_margin(20).shadow(Shadow { offset: [0, 6], blur: 0, spread: 0, color: CIZGI }).show(kart_ui, ic);
+    ui.data_mut(|d| d.insert_temp(kimlik, c.response.rect.height()));
+    c.inner
+}
+
 pub fn yumusak(p: f32) -> f32 {
     1.0 - (1.0 - p.clamp(0.0, 1.0)).powi(3)
 }
@@ -282,6 +299,7 @@ pub mod simge {
     pub const GERI: &str = r#"<path d="M15 5l-7 7 7 7"/>"#;
     pub const TELEFON: &str = r#"<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M9.5 8h5M9.5 12h5M11 18h2"/>"#;
     pub const ARKADAS: &str = r#"<circle cx="8.5" cy="8.5" r="3.5"/><path d="M2 20c.6-4 3-6 6.5-6s5.9 2 6.5 6M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.6c2.2.8 3.6 2.6 4 5.4"/>"#;
+    pub const DURAK: &str = r#"<path d="M8 5v14M16 5v14"/>"#;
     pub const ASAGI: &str = r#"<path d="M5 9l7 7 7-7"/>"#;
     pub const YUKARI: &str = r#"<path d="M5 16l7-7 7 7"/>"#;
 }

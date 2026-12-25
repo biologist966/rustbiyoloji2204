@@ -45,6 +45,7 @@ mod cihaz {
     pub fn olcek_ayarla(_: &Context, _: &RawInput) {}
     pub fn ekran_acik(_: bool) {}
     pub fn arkaya_al() {}
+    pub fn kopyala(_: &str) {}
     pub fn yazi_iste(_: i32, _: &str, _: &str, _: YaziTuru, _: usize) {}
     pub fn yazi_al(_: i32) -> Option<String> {
         None
@@ -147,6 +148,9 @@ mod cihaz {
             cagir(jni_str!("yaziIste"), jni_sig!("(ILjava/lang/String;Ljava/lang/String;II)V"),
                 &[JValue::Int(kimlik), JValue::Object(&l[0]), JValue::Object(&l[1]), JValue::Int(tur as i32), JValue::Int(en_cok as i32)]);
         });
+    }
+    pub fn kopyala(metin: &str) {
+        metinli(&[metin], |l| cagir(jni_str!("kopyala"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&l[0])]));
     }
     pub fn yazi_al(kimlik: i32) -> Option<String> {
         YAZILAN.lock().unwrap().take_if(|x| x.0 == kimlik).map(|x| x.1)

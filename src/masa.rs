@@ -39,7 +39,20 @@ pub struct Masa {
     spor_acik: bool,
     balon: Option<(Bolge, f64)>,
     mut_kart: Option<(Rol, String, f64)>,
+    /// Çoklu odadaki odalardan biri: küçük ve sessiz; kartlar süre dolunca bütün odalarda birlikte geçer.
+    coklu: bool,
 }
+
+/// Çoklu odada bütün odaların birbirini beklediği iki yer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Bekledigi {
+    /// "Tamam" ya da "Haritada gör".
+    Gecis,
+    Soru,
+}
+
+/// Çoklu odada kartlar bu kadar saniye sonra kendiliğinden geçer.
+const OTO_SURE: f64 = 6.0;
 
 const UCUS_ARA: f32 = 0.07;
 const UCUS_SURE: f32 = 0.9;
@@ -73,7 +86,39 @@ impl Donusum {
 
 impl Masa {
     pub fn yeni(y: Yurutucu) -> Self {
-        Masa { y, adim: None, yanitlandi: false, saat: 0.0, son_kare: None, efektler: vec![], soru: None, spor_acik: false, balon: None, mut_kart: None }
+        Masa { y, adim: None, yanitlandi: false, saat: 0.0, son_kare: None, efektler: vec![], soru: None, spor_acik: false, balon: None, mut_kart: None, coklu: false }
+    }
+
+    pub fn coklu(y: Yurutucu) -> Self {
+        Masa { coklu: true, ..Self::yeni(y.coklu()) }
+    }
+
+    /// Bu odanın öbür odaları beklediği şey.
+    pub fn bekledigi(&self) -> Option<Bekledigi> {
+        match self.acik_adim()? {
+            (Adim::SoruIste, _) => Some(Bekledigi::Soru),
+            (Adim::Duyuru { .. } | Adim::Sonuc(_), t0) if self.coklu && self.saat - t0 >= OTO_SURE => Some(Bekledigi::Gecis),
+            _ => None,
+        }
+    }
+    pub fn gecir(&mut self) {
+        self.yanitla(Cevap::Tamam);
+    }
+    pub fn soru_ver(&mut self, q: &'static crate::sorular::Soru) {
+        self.yanitla(Cevap::Soru(q));
+    }
+
+    /// Kartı geçen düğme. Çoklu odada geri sayar, sonra öbür odaları bekler.
+    fn gec_dugmesi(coklu: bool, gecen: f64, ui: &mut Ui, c: &mut Cizim, t: &str, boy: f32, en_az: f32) -> bool {
+        let kalan = OTO_SURE - gecen.floor();
+        if !coklu {
+            Dugme::ana(t).boy(boy, en_az).goster(ui, c).clicked()
+        } else if kalan > 0.0 {
+            Dugme::ana(&format!("{t} ({kalan})")).boy(boy, en_az).goster(ui, c).clicked()
+        } else {
+            ui.add_enabled_ui(false, |ui| Dugme::ana("Diğer odalardaki gruplar bekleniyor…").boy(17.0, en_az).goster(ui, c));
+            false
+        }
     }
 
     fn yanitla(&mut self, c: Cevap) {
@@ -88,6 +133,12 @@ impl Masa {
 
     pub fn cevrimici(&self) -> bool {
         self.y.durum().oda != OdaTuru::Yok
+    }
+
+    /// Duraklatma yalnızca öğretmen odasında, odayı kuranındır.
+    pub fn duraklatilir(&self) -> bool {
+        let d = self.y.durum();
+        d.oda == OdaTuru::Ogretmen && !d.misafir
     }
 
     /// Süresi dolan işleri bitirir ve oyunu ilerletir. Oyun bittiyse `true`.
@@ -105,6 +156,7 @@ impl Masa {
             let adim = self.y.ilerlet();
             for e in self.y.efektler() {
                 match e {
+                    Efekt::Ses(_) if self.coklu => {}
                     Efekt::Ses(t) => ses.cal(t),
                     Efekt::MutasyonKarti { rol, ek } => self.mut_kart = Some((rol, ek, self.saat)),
                     e => self.efektler.push((e, self.saat)),
@@ -184,7 +236,7 @@ impl Masa {
             self.yan_ekran(&mut bol, c);
         }
         if !durdu {
-            self.kartlar(ui.ctx(), c);
+            self.kartlar(ui, tum, c);
         }
         self.sonraki_kare(ui.ctx(), durdu);
         false
@@ -650,14 +702,14 @@ impl Masa {
                 }
                 if let Some((s, t0)) = &q.sonuc {
                     let bas = ui.cursor().top();
-                    devam = sonuc_karti(ui, c, s, &d, sinir, (saat - t0) as f32, yanitlandi);
+                    devam = sonuc_karti(ui, c, s, &d, sinir, saat - t0, yanitlandi);
                     if !q.kaydirildi {
                         let r = Rect::from_x_y_ranges(ui.max_rect().x_range(), bas..=ui.cursor().top());
                         ui.scroll_to_rect(r, Some(Align::Max));
                         q.kaydirildi = saat - t0 > 0.1;
                     }
                     // İlk an: cevap için basılan tuş sonucu da geçmesin
-                    if !durdu && !yanitlandi && s.dugme.is_some() && saat - t0 > 0.3 && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space)) {
+                    if !durdu && !yanitlandi && !d.coklu && s.dugme.is_some() && saat - t0 > 0.3 && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space)) {
                         devam = true;
                     }
                 }
@@ -673,12 +725,21 @@ impl Masa {
 
     // ---------- Kartlar ----------
 
-    fn kartlar(&mut self, ctx: &Context, c: &mut Cizim) {
-        let tamam_tusu = |ctx: &Context| ctx.input(|i| i.key_pressed(Key::Enter));
+    fn kartlar(&mut self, ui: &mut Ui, alan: Rect, c: &mut Cizim) {
+        let ctx = &ui.ctx().clone();
+        let coklu = self.coklu;
+        if coklu && self.bekledigi() == Some(Bekledigi::Soru) && self.acik_adim().is_some_and(|(_, t0)| self.saat - t0 > 0.4) {
+            let g = ui.painter().layout_no_wrap("Diğer odalar bekleniyor…".into(), el(20.0), MUREKKEP);
+            let r = Rect::from_center_size(alan.center(), g.size() + vec2(36.0, 24.0));
+            golgeli(ui.painter(), r, 16, KART, CIZGI, 3.0);
+            ui.painter().galley(r.center() - g.size() / 2.0, g, MUREKKEP);
+        }
+        let mut kart_ac = |ad: &str, ic: &mut dyn FnMut(&mut Ui)| if coklu { ic_pencere(ui, alan, ic) } else { pencere(ctx, ad, ic) };
+        let tamam_tusu = |ctx: &Context| !coklu && ctx.input(|i| i.key_pressed(Key::Enter));
         let mut cevap = None;
         let d = self.y.durum().clone();
         match &self.adim {
-            Some((Adim::Duyuru { ust, baslik, metin, liste, tamam }, _)) => pencere(ctx, "duyuru", |ui| {
+            Some((Adim::Duyuru { ust, baslik, metin, liste, tamam }, t0)) => kart_ac("duyuru", &mut |ui| {
                 yazi_orta(ui, ust.as_str(), el(17.0), VURGU_GOLGE);
                 yazi_orta(ui, d.doldur(baslik), el(34.0), MUREKKEP);
                 yazi(ui, d.doldur(metin), el(18.0), SOLUK);
@@ -690,14 +751,16 @@ impl Masa {
                 }
                 if self.yanitlandi {
                     yazi_orta(ui, bekleme_yazisi(&d), el(19.0), SOLUK);
-                } else if *tamam && (Dugme::ana("Tamam").goster(ui, c).clicked() || tamam_tusu(ui.ctx())) {
+                } else if *tamam && (Self::gec_dugmesi(coklu, self.saat - t0, ui, c, "Tamam", 22.0, 54.0) || tamam_tusu(ui.ctx())) {
                     cevap = Some(Cevap::Tamam);
+                } else if d.misafir && d.oda == OdaTuru::Ogretmen {
+                    yazi_orta(ui, "Öğretmen ekranından devam edilecek…", el(17.0), SOLUK);
                 }
             }),
             Some((Adim::MutasyonSor { rol, sure }, t0)) if !self.yanitlandi => {
                 let m = rol.mutasyon();
                 let kalan = sure.map(|s| (s as f64 - (self.saat - t0)).max(0.0).ceil());
-                pencere(ctx, "mutasyon-sor", |ui| {
+                kart_ac("mutasyon-sor", &mut |ui| {
                     yazi_orta(ui, "Mutasyon", el(17.0), VURGU_GOLGE);
                     yazi_orta(ui, format!("{} kullanılsın mı?", m.ad), el(30.0), MUREKKEP);
                     yazi(ui, m.kisa, el(18.0), SOLUK);
@@ -720,7 +783,7 @@ impl Masa {
         }
 
         // Mutasyon devreye girince kısa bilgi kartı; dokununca kapanır
-        if let Some((rol, ek, t0)) = &self.mut_kart {
+        if let Some((rol, ek, t0)) = self.mut_kart.as_ref().filter(|_| !coklu) {
             let m = rol.mutasyon();
             let en = (ctx.content_rect().width() - 24.0).min(400.0);
             // Dar ekranda durum yazısı altta, geniş ekranda sağ üstte: kart ikisini de örtmez
@@ -822,7 +885,8 @@ pub fn secenek(ui: &mut Ui, sira: usize, t: &str, hal: Hal, etkin: bool) -> Resp
     if etkin { r.on_hover_cursor(CursorIcon::PointingHand) } else { r }
 }
 
-fn sonuc_karti(ui: &mut Ui, c: &mut Cizim, s: &SoruSonucu, d: &Durum, sinir: f32, t: f32, yanitlandi: bool) -> bool {
+fn sonuc_karti(ui: &mut Ui, c: &mut Cizim, s: &SoruSonucu, d: &Durum, sinir: f32, gecen: f64, yanitlandi: bool) -> bool {
+    let t = gecen as f32;
     kart(ui, KART, |ui| {
         ui.horizontal(|ui| {
             if let Some(r) = s.ikon {
@@ -873,7 +937,7 @@ fn sonuc_karti(ui: &mut Ui, c: &mut Cizim, s: &SoruSonucu, d: &Durum, sinir: f32
         }
         match s.dugme {
             _ if yanitlandi => yazi_orta(ui, bekleme_yazisi(d), el(18.0), SOLUK).clicked(),
-            Some(t) => Dugme::ana(t).boy(21.0, 48.0).goster(ui, c).clicked(),
+            Some(t) => Masa::gec_dugmesi(d.coklu, gecen, ui, c, t, 21.0, 48.0),
             None => yazi_orta(ui, "Öğretmen ekranında “Haritada gör” denince harita açılacak.", el(17.0), SOLUK).clicked(),
         }
     })

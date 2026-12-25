@@ -3,12 +3,11 @@
 use crate::ag::{self, Baglanti, Giris, Hat, Is, OdaHatasi, Uyandir};
 use crate::arac::*;
 use crate::beden::*;
-use crate::cizim::{HARITA_BOY, HARITA_EN, Resim};
+use crate::cizim::{Cizim, HARITA_BOY, HARITA_EN, Resim};
 use crate::kayit::Oturum;
 use crate::oda::{Oda, rol_oku};
-use crate::oyun::Yurutucu;
+use crate::oyun::{Ayar, Yurutucu};
 use crate::ses::Tur;
-use crate::sorular::ek_sorular;
 use crate::uygulama::{Ekran, Kart, RolHal, Uygulama, rol_secimi};
 use eframe::egui::*;
 use serde_json::{Value, json};
@@ -284,7 +283,7 @@ impl Uygulama {
 
     /// Oda artık yok: ana menüye dönülür.
     pub fn oda_kapandi(&mut self, baslik: &'static str, neden: &'static str) {
-        if self.ekran == Ekran::Son || self.ekran == Ekran::Yanlislar {
+        if matches!(self.ekran, Ekran::Son | Ekran::Yanlislar | Ekran::Rapor) {
             return; // oyun zaten bitti
         }
         self.oturumu_unut();
@@ -348,61 +347,10 @@ impl Uygulama {
     pub fn lobi_ekrani(&mut self, ui: &mut Ui) {
         let (Some(bag), Some(oda)) = (&self.cev.bag, &mut self.cev.oda) else { return self.git(Ekran::Kurulum) };
         let ayar = &self.kayit.ayar;
-        let (kod, sunucu) = (bag.kod().to_string(), bag.sunucu().to_string());
-        let c = &mut self.cizim;
-        let mut basla = false;
-        sutun(ui, "lobi", 560.0, |ui| {
-            yazi(ui, "Bekleme odası", el(36.0), VURGU_GOLGE);
-            yazi_orta(ui, "Gruplar nerede olursa olsun bu kodla katılabilir.", el(18.0), SOLUK);
-            kod_ciz(ui, &kod);
-            qr_ciz(ui, &format!("{sunucu}/?oda={kod}"));
-            yazi_orta(ui, "Telefon kamerasıyla okut, doğrudan katıl", el(16.0), SOLUK);
-            kart(ui, ZEMIN2, |ui| {
-                let kim = if oda.arkadas { "Arkadaşların" } else { "Gruplar" };
-                yazi_orta(ui, format!("{kim} Cebimdeki Biyoloji uygulamasında “Odaya katıl”a basıp bu kodu girsin."), el(19.0), MUREKKEP);
-                yazi_orta(ui, format!("Uygulaması olmayan tarayıcıdan açabilir: {sunucu}"), el(16.0), SOLUK);
-            });
-            if oda.arkadas {
-                yazi(ui, "Sen hangi rolde oynayacaksın?", el(24.0), MUREKKEP);
-                let hal = |r: Rol| match r {
-                    r if oda.uzak_mi(r) => (RolHal::Kapali, "Arkadaşın seçti"),
-                    r if oda.ben == Some(r) => (RolHal::Secili, "Senin rolün"),
-                    r => (RolHal::Acik, r.bilgi()),
-                };
-                let (rol, mutasyon) = rol_secimi(ui, c, ayar.mutasyon, hal);
-                if let Some(r) = mutasyon {
-                    self.kart = Some(Kart::Mutasyon(r));
-                }
-                if rol.is_some() {
-                    oda.ben = rol;
-                    oda.lobi_yay(ayar);
-                }
-            }
-            let mut satir = |rol: Rol, alt: String| kart(ui, KART, |ui| {
-                ui.horizontal(|ui| {
-                    rol_koy(ui, c, rol, 40.0);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        yazi(ui, rol.ad(), el(20.0), MUREKKEP);
-                        yazi(ui, alt, el(16.0), SOLUK);
-                    });
-                });
-            });
-            if let Some(b) = oda.ben {
-                satir(b, "Oda kurucusu · bu cihaz".into());
-            }
-            for r in Rol::HEPSI {
-                if let Some(t) = &oda.telefon[r as usize] {
-                    satir(r, format!("{} · telefondan", if t.ad.is_empty() { "Grup" } else { &t.ad }));
-                }
-            }
-            for _ in oda.dolu().len()..ayar.grup {
-                bos_yer(ui);
-            }
-            basla = Dugme::ana("Oyunu başlat").goster(ui, c).clicked();
-            let s = ayar.sinif.iter().map(|s| format!("{s}.")).collect::<Vec<_>>().join(", ");
-            yazi_orta(ui, format!("{} grup · {s} sınıf · soru başına {} sn", ayar.grup, ayar.sure), el(16.0), SOLUK);
-        });
+        let (basla, mutasyon) = lobi_ciz(ui, &mut self.cizim, ayar, oda, bag, true);
+        if let Some(r) = mutasyon {
+            self.kart = Some(Kart::Mutasyon(r));
+        }
         if !basla {
             return;
         }
@@ -412,7 +360,7 @@ impl Uygulama {
         }
         let oda = self.cev.oda.take().unwrap();
         // Öğretmen odasında yalnızca seçtiği sorular sorulur
-        let secili = (!oda.arkadas).then(|| ek_sorular().into_iter().filter(|q| self.kayit.kendi.secili.contains(&q.id)).collect());
+        let secili = (!oda.arkadas).then(|| self.kayit.kendi.secilenler());
         let y = Yurutucu::oda_oyunu(self.kayit.ayar.clone(), oda, secili, rand::random());
         self.oyna(y);
     }
@@ -608,4 +556,61 @@ fn qr_ciz(ui: &mut Ui, metin: &str) {
         }
     }
     p.add(m);
+}
+
+/// Bekleme odası. "Oyunu başlat"a basıldı mı ve bilgisi istenen mutasyon.
+pub fn lobi_ciz(ui: &mut Ui, c: &mut Cizim, ayar: &Ayar, oda: &mut Oda, bag: &Baglanti, dugme: bool) -> (bool, Option<Rol>) {
+    let (kod, sunucu) = (bag.kod(), bag.sunucu());
+    let (mut basla, mut mutasyon) = (false, None);
+    sutun(ui, "lobi", 560.0, |ui| {
+        yazi(ui, "Bekleme odası", el(36.0), VURGU_GOLGE);
+        yazi_orta(ui, "Gruplar nerede olursa olsun bu kodla katılabilir.", el(18.0), SOLUK);
+        kod_ciz(ui, kod);
+        qr_ciz(ui, &format!("{sunucu}/?oda={kod}"));
+        yazi_orta(ui, "Telefon kamerasıyla okut, doğrudan katıl", el(16.0), SOLUK);
+        kart(ui, ZEMIN2, |ui| {
+            let kim = if oda.arkadas { "Arkadaşların" } else { "Gruplar" };
+            yazi_orta(ui, format!("{kim} Cebimdeki Biyoloji uygulamasında “Odaya katıl”a basıp bu kodu girsin."), el(19.0), MUREKKEP);
+            yazi_orta(ui, format!("Uygulaması olmayan tarayıcıdan açabilir: {sunucu}"), el(16.0), SOLUK);
+        });
+        if oda.arkadas {
+            yazi(ui, "Sen hangi rolde oynayacaksın?", el(24.0), MUREKKEP);
+            let hal = |r: Rol| match r {
+                r if oda.uzak_mi(r) => (RolHal::Kapali, "Arkadaşın seçti"),
+                r if oda.ben == Some(r) => (RolHal::Secili, "Senin rolün"),
+                r => (RolHal::Acik, r.bilgi()),
+            };
+            let (rol, bilgi) = rol_secimi(ui, c, ayar.mutasyon, hal);
+            mutasyon = bilgi;
+            if rol.is_some() {
+                oda.ben = rol;
+                oda.lobi_yay(ayar);
+            }
+        }
+        let mut satir = |rol: Rol, alt: String| kart(ui, KART, |ui| {
+            ui.horizontal(|ui| {
+                rol_koy(ui, c, rol, 40.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    yazi(ui, rol.ad(), el(20.0), MUREKKEP);
+                    yazi(ui, alt, el(16.0), SOLUK);
+                });
+            });
+        });
+        if let Some(b) = oda.ben {
+            satir(b, "Oda kurucusu · bu cihaz".into());
+        }
+        for r in Rol::HEPSI {
+            if let Some(t) = &oda.telefon[r as usize] {
+                satir(r, format!("{} · telefondan", if t.ad.is_empty() { "Grup" } else { &t.ad }));
+            }
+        }
+        for _ in oda.dolu().len()..ayar.grup {
+            bos_yer(ui);
+        }
+        basla = dugme && Dugme::ana("Oyunu başlat").goster(ui, c).clicked();
+        let s = ayar.sinif.iter().map(|s| format!("{s}.")).collect::<Vec<_>>().join(", ");
+        yazi_orta(ui, format!("{} grup · {s} sınıf · soru başına {} sn", ayar.grup, ayar.sure), el(16.0), SOLUK);
+    });
+    (basla, mutasyon)
 }

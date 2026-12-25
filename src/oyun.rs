@@ -49,11 +49,13 @@ pub struct Ayar {
     pub sure: f32,
     pub savunma: bool,
     pub mutasyon: bool,
+    /// Öğretmenin aynı anda açacağı oda sayısı.
+    pub oda: usize,
 }
 
 impl Default for Ayar {
     fn default() -> Self {
-        Ayar { sinif: vec![10], zorluk: None, konu: vec![], grup: 3, sure: 15.0, savunma: false, mutasyon: false }
+        Ayar { sinif: vec![10], zorluk: None, konu: vec![], grup: 3, sure: 15.0, savunma: false, mutasyon: false, oda: 1 }
     }
 }
 
@@ -67,6 +69,7 @@ impl Ayar {
             self.sinif = vec![10];
         }
         self.grup = self.grup.clamp(2, 4);
+        self.oda = self.oda.clamp(1, 6);
         if ![10.0, 15.0, 20.0, 30.0].contains(&self.sure) {
             self.sure = 15.0;
         }
@@ -161,6 +164,8 @@ pub struct Durum {
     pub kayit: Vec<SoruKaydi>,
     /// Öğretmen odasında yalnızca bu sorular sorulur.
     pub secili: Option<Vec<&'static Soru>>,
+    /// Birden fazla oda açık: soruları ekran verir ki hepsine aynı anda aynı soru gelsin.
+    pub coklu: bool,
     pub oyuncular: Vec<Rol>,
     pub faz: Faz,
     pub sahip: [Option<Rol>; BOLGE_SAYISI],
@@ -197,6 +202,7 @@ impl Durum {
             vurgu: vec![],
             kayit: vec![],
             secili: None,
+            coklu: false,
             oyuncular,
             faz,
             sahip: [None; BOLGE_SAYISI],
@@ -342,6 +348,8 @@ pub enum Adim {
     Bekle(f32),
     /// Harita gösterilir, bir şey beklenmez.
     Bos,
+    /// Çoklu odada sıradaki soru. Cevap: [`Cevap::Soru`].
+    SoruIste,
     /// Kısa süre görünen büyük bildirim.
     Bildir(Rol, String),
     /// Cevap: [`Cevap::Secenek`].
@@ -366,6 +374,7 @@ pub enum Cevap {
     /// Spor yayılımı kullanılarak seçilen organ.
     SporBolge(Bolge),
     Evet(bool),
+    Soru(&'static Soru),
 }
 
 /// Beklenmeden oynatılan efektler.
@@ -462,6 +471,12 @@ impl Yurutucu {
         let y = Self::kur(d, tohum, |m| Box::pin(oyun_akisi(m)));
         *y.masa.oda.borrow_mut() = Some(oda);
         y
+    }
+
+    /// Öğretmenin birlikte yürüttüğü odalardan biri.
+    pub fn coklu(self) -> Self {
+        self.masa.degistir(|d| d.coklu = true);
+        self
     }
 
     /// Birlikte oyun, odaya katılan cihazda. `basla`: kurucunun "basla" mesajı.
@@ -850,7 +865,14 @@ impl Masa {
 
     /// Soruyu gösterir, cevapları toplar. Hızlı doğrudan başlayarak sıralı döner.
     async fn soru_sor(&self, katilan: &[Rol], bolge: Option<Bolge>, baslik: String, karsilasma: Option<(Rol, Rol)>) -> (&'static Soru, Vec<GrupCevabi>) {
-        let q = self.soru_sec(bolge);
+        let coklu = self.d().coklu;
+        let q = match coklu {
+            true => match self.iste(Adim::SoruIste).await {
+                Cevap::Soru(q) => q,
+                _ => self.soru_sec(bolge),
+            },
+            false => self.soru_sec(bolge),
+        };
         let (ben, sinir) = { let d = self.d(); (d.ben, d.ayar.sure) };
         let mut sira = [0, 1, 2, 3];
         sira.shuffle(&mut *self.rng.borrow_mut());

@@ -199,6 +199,11 @@ fn acilir(ui: &mut Ui, c: &mut Cizim, t: &str, alt: &str, acik: bool) -> bool {
 }
 
 impl KendiSorular {
+    /// Öğretmen odasında sorulacaklar.
+    pub fn secilenler(&self) -> Vec<&'static Soru> {
+        ek_sorular().into_iter().filter(|q| self.secili.contains(&q.id)).collect()
+    }
+
     /// Değişikliği oyuna bildirir.
     pub fn yenile(&mut self) {
         self.secili.retain(|id| self.sorular.iter().any(|q| q.id == *id));

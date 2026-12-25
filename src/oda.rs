@@ -285,6 +285,7 @@ pub fn ayar_oku(v: &Value) -> Ayar {
         grup: v["grup"].as_u64().unwrap_or(3) as usize,
         sure: v["sure"].as_f64().unwrap_or(15.0).clamp(3.0, 120.0) as f32,
         savunma: v["savunma"] == true,
+        oda: 1,
         mutasyon: v["mutasyon"] == true,
     }
 }
