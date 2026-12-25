@@ -2,6 +2,7 @@
 //! SVG'ler gereken boyda bir kez resme çevrilir ve ekran kartında saklanır.
 
 use crate::beden::*;
+use crate::uc::Uc;
 use eframe::egui::{self, ColorImage, Rect, TextureHandle, TextureId, TextureOptions, pos2, vec2};
 use resvg::{tiny_skia, usvg};
 use serde::Deserialize;
@@ -59,8 +60,13 @@ pub enum Resim {
     /// Ana ekrandaki vücut.
     Vitrin,
     Harita,
+    /// 3D vücudun koyu zemini.
+    KoyuZemin,
     Bolge(Bolge, Kat),
 }
+
+const KOYU_ZEMIN: &str = r##"<defs><radialGradient id="a" cx="50%" cy="42%" r="70%"><stop offset="0" stop-color="#2d4d6a"/><stop offset="1" stop-color="#0c1a27"/></radialGradient></defs>
+<rect width="360" height="640" rx="22" fill="url(#a)"/><g fill="none" stroke="#6cc3e8"><ellipse cx="180" cy="606" rx="118" ry="17" stroke-width="2" opacity=".45"/><ellipse cx="180" cy="606" rx="84" ry="11" stroke-width="1.4" opacity=".35"/></g>"##;
 
 struct Doku {
     olcek: f32,
@@ -75,6 +81,10 @@ struct Yerler {
 }
 
 pub struct Cizim {
+    /// 3D vücut çizicisi; ekran kartı desteklemiyorsa yok.
+    pub uc: Option<Uc>,
+    /// Eski cihazlar için daha az kare ve basit şekiller.
+    pub hafif: bool,
     beden: Arc<BedenDosyasi>,
     /// Açılışı bekletmemek için arka planda hesaplanır; erken gerekirse beklenir.
     yerler: Arc<OnceLock<Yerler>>,
@@ -212,6 +222,8 @@ impl Cizim {
     pub fn yeni() -> Self {
         let beden: BedenDosyasi = serde_json::from_str(include_str!("../varlik/vucut.json")).expect("varlik/vucut.json okunamadı");
         let c = Cizim {
+            uc: None,
+            hafif: false,
             beden: Arc::new(beden),
             yerler: Arc::default(),
             dokular: HashMap::new(),
@@ -265,6 +277,7 @@ impl Cizim {
             Resim::Simge(ic, renk) => (kare(24.), format!(r#"<g fill="none" stroke="{0}" color="{0}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">{ic}</g>"#, hex(renk))),
             Resim::Vitrin => (Rect::from_min_size(pos2(50., 8.), vec2(260., 330.)), format!("<defs>{}</defs>{}{}", self.beden.defs, self.beden.golgesiz(), self.beden.organ)),
             Resim::Harita => (Rect::from_min_size(pos2(0., 0.), vec2(HARITA_EN, HARITA_BOY)), self.harita_svg()),
+            Resim::KoyuZemin => (Rect::from_min_size(pos2(0., 0.), vec2(HARITA_EN, HARITA_BOY)), KOYU_ZEMIN.into()),
             Resim::Bolge(id, kat) => (self.yerler().kutu[id], self.beden.bolge_svg(id, kat)),
         }
     }

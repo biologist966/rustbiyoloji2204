@@ -272,7 +272,7 @@ fn ayar_yaz(d: &Durum) -> Value {
     let a = &d.ayar;
     json!({
         "sinif": a.sinif, "zorluk": a.zorluk.map_or(json!("karisik"), |z| json!(z)), "konu": a.konu, "grup": a.grup, "sure": a.sure,
-        "savunma": a.savunma, "mutasyon": a.mutasyon, "vucut": 12, "oda": 1, "hedef": 4, "kule": KULE, "saldiri": SALDIRI_SINIRI,
+        "savunma": a.savunma, "mutasyon": a.mutasyon, "vucut": if a.uc_boyut { json!("3d") } else { json!(12) }, "oda": 1, "hedef": 4, "kule": KULE, "saldiri": SALDIRI_SINIRI,
         "arkadas": d.oda == OdaTuru::Arkadas, "kurucu": d.kurucu,
     })
 }
@@ -287,6 +287,7 @@ pub fn ayar_oku(v: &Value) -> Ayar {
         savunma: v["savunma"] == true,
         oda: 1,
         mutasyon: v["mutasyon"] == true,
+        uc_boyut: v["vucut"] == "3d",
     }
 }
 

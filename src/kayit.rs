@@ -6,6 +6,7 @@ use crate::guncel::SonSurum;
 use crate::hesap::Hesap;
 use crate::oyun::Ayar;
 use crate::sorular::Soru;
+use crate::uc::Katman;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -118,6 +119,10 @@ pub struct Kayit {
     pub kendi: KendiSorular,
     pub hesap: Option<Hesap>,
     pub guncel: Option<SonSurum>,
+    /// 3D vücutta görünen katmanlar.
+    pub katman: Katman,
+    /// Hafif görünüm; seçilmediyse cihaza göre.
+    pub hafif: Option<bool>,
 }
 
 #[cfg(target_os = "android")]

@@ -5,6 +5,7 @@ use crate::beden::*;
 use crate::cizim::{Cizim, HARITA_BOY, HARITA_EN, Kat, Resim};
 use crate::oyun::*;
 use crate::ses::{Ses, Tur};
+use crate::uc::{Bakis, Boya};
 use eframe::egui::*;
 use std::f32::consts::{PI, TAU};
 
@@ -41,6 +42,10 @@ pub struct Masa {
     mut_kart: Option<(Rol, String, f64)>,
     /// Çoklu odadaki odalardan biri: küçük ve sessiz; kartlar süre dolunca bütün odalarda birlikte geçer.
     coklu: bool,
+    /// 3D vücudun açısı ve hareketi.
+    bakis: Bakis,
+    /// Bu karede harita 3D çizildi.
+    uc_boyut: bool,
 }
 
 /// Çoklu odada bütün odaların birbirini beklediği iki yer.
@@ -86,11 +91,12 @@ impl Donusum {
 
 impl Masa {
     pub fn yeni(y: Yurutucu) -> Self {
-        Masa { y, adim: None, yanitlandi: false, saat: 0.0, son_kare: None, efektler: vec![], soru: None, spor_acik: false, balon: None, mut_kart: None, coklu: false }
+        Masa { y, adim: None, yanitlandi: false, saat: 0.0, son_kare: None, efektler: vec![], soru: None, spor_acik: false, balon: None, mut_kart: None, coklu: false, bakis: Bakis::yeni(0), uc_boyut: false }
     }
 
-    pub fn coklu(y: Yurutucu) -> Self {
-        Masa { coklu: true, ..Self::yeni(y.coklu()) }
+    /// `sira`: odanın sırası.
+    pub fn coklu(y: Yurutucu, sira: usize) -> Self {
+        Masa { coklu: true, bakis: Bakis::yeni(sira), ..Self::yeni(y.coklu()) }
     }
 
     /// Bu odanın öbür odaları beklediği şey.
@@ -238,22 +244,23 @@ impl Masa {
         if !durdu {
             self.kartlar(ui, tum, c);
         }
-        self.sonraki_kare(ui.ctx(), durdu);
+        self.sonraki_kare(ui.ctx(), durdu, c.hafif);
         false
     }
 
     /// Hareketli anlarda ekranın tam hızında, beklerken saniyede 30 kare çizilir (pil ve ısınma).
-    fn sonraki_kare(&self, ctx: &Context, durdu: bool) {
+    /// Hafif görünümde ikisi de azalır.
+    fn sonraki_kare(&self, ctx: &Context, durdu: bool, hafif: bool) {
         if durdu {
             return;
         }
         let hareketli = !self.efektler.is_empty()
             || matches!(self.adim, Some((Adim::Ok { .. } | Adim::Ucus { .. } | Adim::Dalga { .. } | Adim::Bildir(..), _)))
             || self.soru.as_ref().and_then(|q| q.sonuc.as_ref()).is_some_and(|(_, t0)| self.saat - t0 < 1.5);
-        if hareketli {
+        if hareketli && !hafif {
             ctx.request_repaint();
         } else {
-            ctx.request_repaint_after_secs(1.0 / 30.0);
+            ctx.request_repaint_after_secs(if !hafif { 1.0 / 30.0 } else if hareketli { 0.045 } else { 0.1 });
         }
     }
 
@@ -291,50 +298,23 @@ impl Masa {
         let k = (alan.width() / HARITA_EN).min(alan.height() / HARITA_BOY).max(0.1);
         let yer = Rect::from_center_size(alan.center(), vec2(HARITA_EN, HARITA_BOY) * k);
         let d = Donusum { sol_ust: yer.min, k };
-        let cevap = ui.interact(yer, ui.scope_id().with("vucut"), Sense::click());
+        self.uc_boyut = self.y.durum().ayar.uc_boyut && c.uc.is_some();
+        let cevap = ui.interact(yer, ui.scope_id().with("vucut"), if self.uc_boyut { Sense::click_and_drag() } else { Sense::click() });
         let p = ui.painter().with_clip_rect(ui.clip_rect());
         let saat = self.saat;
         let sec = self.secilebilir().to_vec();
         let durum = self.y.durum().clone();
 
-        c.hazirla(ui.ctx(), k * ui.pixels_per_point(), &durum.oyuncular);
-        if let Some(doku) = c.doku_arkada(ui.ctx(), Resim::Harita, k * ui.pixels_per_point()) {
-            p.image(doku, yer, Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)), BEYAZ);
-        }
-        let bolge = |c: &mut Cizim, id: Bolge, kat: Kat, renk: Color32| {
-            let kutu = c.kutu(id);
-            resim(&p, c, Resim::Bolge(id, kat), d.kutu(kutu), kutu.width(), renk);
-        };
-        for id in 0..BOLGE_SAYISI {
-            if let Some(o) = durum.sahip[id] {
-                bolge(c, id, Kat::Desen(o), BEYAZ);
-            }
-        }
-        if let Some((Adim::Dalga { rol, id, kaynak }, t0)) = &self.adim {
-            // Renk dalgası, geldiği yerden başlayarak organın içinde yayılır
-            let t = (saat - t0) as f32;
-            let r = 6.0 + yumusak(t) * 190.0;
-            dalga(&p, c, &d, *id, Kat::Desen(*rol), *kaynak, 0.0, r, BEYAZ);
-            dalga(&p, c, &d, *id, Kat::Beyaz, *kaynak, r - 6.0, r, rol_renk(*rol).gamma_multiply(1.0 - t));
-        }
-        for (e, t0) in &self.efektler {
-            if let Efekt::Parla(id) = e {
-                let t = (saat - t0) as f32 / 0.5;
-                if t < 1.0 {
-                    bolge(c, *id, Kat::Beyaz, Color32::from_white_alpha((140.0 * (t * PI).sin()) as u8));
-                }
-            }
-        }
-        let nabiz = 0.5 - 0.5 * (saat as f32 * TAU / 1.2).cos();
-        for &id in sec.iter().chain(&durum.vurgu) {
-            bolge(c, id, Kat::Beyaz, Color32::from_white_alpha((30.0 + 85.0 * nabiz) as u8));
-            bolge(c, id, Kat::Kenar, BEYAZ);
+        if self.uc_boyut {
+            self.vucut_3d(ui, c, &cevap, yer, &durum, &sec);
+        } else {
+            self.vucut_2d(ui.ctx(), &p, c, &d, &durum, &sec);
         }
 
         // İşaretler: hangi organ kimde, başlangıç bölgesinin kaç direnci var
         for id in 0..BOLGE_SAYISI {
             let Some(o) = durum.sahip[id] else { continue };
-            let m = d.p(BOLGELER[id].merkez);
+            let m = d.p(self.merkez(id));
             if let Some(odak) = durum.odak_mi(id) {
                 p.circle_filled(m, (19.0 + 3.0 * (saat as f32 * TAU / 1.6).sin()) * k, rol_renk(o).gamma_multiply(0.45));
                 p.circle(m, 17.0 * k, BEYAZ, Stroke::new(2.2 * k, renk(o.renk().1)));
@@ -351,10 +331,20 @@ impl Masa {
 
         self.efektleri_ciz(&p, c, &d);
 
+        if self.uc_boyut {
+            // Yanda boş yer varsa düğmeler vücudun üstüne binmez
+            self.uc_dugmeleri(ui, c, pos2(alan.right().min(yer.right() + 60.0), yer.center().y));
+        }
+
         // Dokunma: seçilebilir organ seçilir, öbürlerinin adı görünür
-        if let Some(yer) = cevap.hover_pos().or(cevap.interact_pointer_pos()) {
+        // 3D'de üstüne gelince ad çıkmaz: her karede yüz bin üçgen aranmaz, çevirirken de göz yormaz
+        if let Some(yer) = cevap.hover_pos().or(cevap.interact_pointer_pos()).filter(|_| !self.uc_boyut || cevap.clicked()) {
             let q = (yer - d.sol_ust) / k;
-            if let Some(id) = c.bolge_bul(q.x, q.y) {
+            let organ = match &c.uc {
+                Some(u) if self.uc_boyut => u.dokunulan(&self.bakis, q.x, q.y),
+                _ => c.bolge_bul(q.x, q.y),
+            };
+            if let Some(id) = organ {
                 let olur = sec.contains(&id);
                 if olur {
                     ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
@@ -381,12 +371,149 @@ impl Masa {
         }
     }
 
+    /// Bölgenin ekranda o an durduğu yer (360×640).
+    fn merkez(&self, id: Bolge) -> Nokta {
+        if self.uc_boyut { self.bakis.yer(id) } else { BOLGELER[id].merkez }
+    }
+
+    /// Kurallar noktaları 2D haritaya göre verir; 3D'de organın o anki yerine çevrilir.
+    fn nokta(&self, n: Nokta) -> Nokta {
+        BOLGELER.iter().position(|b| b.merkez == n).map_or(n, |id| self.merkez(id))
+    }
+
+    fn vucut_3d(&mut self, ui: &mut Ui, c: &mut Cizim, cevap: &Response, yer: Rect, durum: &Durum, sec: &[Bolge]) {
+        let (saat, t) = (self.saat, ui.input(|i| i.time));
+        let uv = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
+        let p = ui.painter().clone();
+        let zemin = c.doku(ui.ctx(), Resim::KoyuZemin, yer.width() / HARITA_EN * ui.pixels_per_point());
+        p.image(zemin, yer, uv, BEYAZ);
+        if cevap.dragged() {
+            self.bakis.cevir(cevap.drag_delta());
+        }
+        self.bakis.surukleniyor = cevap.dragged();
+        if cevap.hovered() {
+            let (teker, sol, sag) = ui.input(|i| (i.smooth_scroll_delta().y, i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight)));
+            if teker != 0.0 {
+                self.bakis.cevir(vec2(-teker * 0.36, 0.0));
+            }
+            if sol != sag {
+                self.bakis.dondur(if sag { 0.3 } else { -0.3 }, t);
+            }
+        }
+        let boya = Boya {
+            sahip: durum.sahip,
+            sec: sec.iter().chain(&durum.vurgu).copied().collect(),
+            parla: self.efektler.iter().find_map(|(e, t0)| match e {
+                Efekt::Parla(id) => Some((*id, (saat - t0) as f32 / 0.5)).filter(|x| x.1 < 1.0),
+                _ => None,
+            }),
+            gecis: match &self.adim {
+                Some((Adim::Dalga { rol, id, .. }, t0)) => Some((*id, *rol, (saat - t0) as f32 / 0.9)),
+                _ => None,
+            },
+        };
+        let Some(u) = &mut c.uc else { return };
+        match u.ciz(ui.ctx(), &mut self.bakis, boya, yer.size()) {
+            // Dokunun ilk satırı alttadır
+            Some(doku) => drop(p.image(doku, yer, Rect::from_min_max(pos2(0., 1.), pos2(1., 0.)), BEYAZ)),
+            None => ui.ctx().request_repaint_after_secs(0.05),
+        }
+        if u.ayrintili() {
+            p.text(yer.left_bottom() + vec2(24.0, -10.0), Align2::LEFT_BOTTOM, "3D model: BodyParts3D, © DBCLS, CC BY 4.0", duz(10.0), Color32::from_white_alpha(128));
+        }
+        let ipucu = ui.ctx().animate_bool_with_time(cevap.id.with("ipucu"), !self.bakis.cevrildi, 0.6);
+        if ipucu > 0.0 {
+            let renk = BEYAZ.gamma_multiply(ipucu);
+            let g = p.layout_no_wrap("Çevirmek için sürükle".into(), el(16.0), renk);
+            let r = Rect::from_center_size(pos2(yer.center().x, yer.top() + 22.0), g.size() + vec2(28., 8.));
+            p.rect_filled(r, 14, Color32::from_white_alpha((38.0 * ipucu) as u8));
+            p.galley(r.min + vec2(14., 4.), g, renk);
+        }
+    }
+
+    /// 3D görünümün sağındaki düğmeler: kemik, damar, sola ve sağa çevir.
+    fn uc_dugmeleri(&mut self, ui: &mut Ui, c: &mut Cizim, sag: Pos2) {
+        let t = ui.input(|i| i.time);
+        let Some(mut k) = c.uc.as_ref().map(|u| u.katman) else { return };
+        let mut dugme = |ui: &mut Ui, y: f32, svg: &'static str, ad: &str, acik: Option<bool>, ayna: bool| {
+            let r = Rect::from_min_size(pos2(sag.x - 60.0, y), vec2(52.0, 48.0));
+            let cevap = ui.interact(r, ui.scope_id().with(ad), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            cevap.widget_info(|| match acik {
+                Some(a) => WidgetInfo::selected(accesskit::Role::CheckBox, true, a, ad),
+                None => WidgetInfo::labeled(accesskit::Role::Button, true, ad),
+            });
+            let soluk = if acik == Some(false) { 0.55 } else { 1.0 };
+            let p = ui.painter();
+            golgeli(p, r, 14, Color32::from_white_alpha(232).gamma_multiply(soluk), Color32::from_black_alpha(68).gamma_multiply(soluk), 2.0);
+            let i = Rect::from_center_size(r.center() - vec2(0., if acik.is_some() { 8. } else { 0. }), Vec2::splat(22.0));
+            let doku = c.doku(ui.ctx(), Resim::Simge(svg, 0x4a2c1f), 22.0 / 24.0 * ui.pixels_per_point());
+            let (a, b) = if ayna { (1.0, 0.0) } else { (0.0, 1.0) };
+            p.image(doku, i, Rect { min: pos2(a, 0.), max: pos2(b, 1.) }, BEYAZ.gamma_multiply(soluk));
+            if acik.is_some() {
+                p.text(r.center_bottom() - vec2(0., 4.), Align2::CENTER_BOTTOM, ad, duz(12.0), MUREKKEP.gamma_multiply(soluk));
+            }
+            if cevap.has_focus() {
+                p.rect_stroke(r.expand(1.0), 15, Stroke::new(2.0, VURGU), StrokeKind::Outside);
+            }
+            cevap.clicked()
+        };
+        let y = sag.y - 113.0;
+        k.kemik ^= dugme(ui, y, simge::KEMIK, "Kemik", Some(k.kemik), false);
+        k.damar ^= dugme(ui, y + 56.0, simge::DAMAR, "Damar", Some(k.damar), false);
+        let sola = dugme(ui, y + 122.0, simge::SOLA_CEVIR, "Sola çevir", None, false);
+        let saga = dugme(ui, y + 178.0, simge::SOLA_CEVIR, "Sağa çevir", None, true);
+        if sola != saga {
+            self.bakis.dondur(if saga { PI / 2.0 } else { -PI / 2.0 }, t);
+        }
+        if let Some(u) = &mut c.uc {
+            u.katman = k;
+        }
+    }
+
+    fn vucut_2d(&self, ctx: &Context, p: &Painter, c: &mut Cizim, d: &Donusum, durum: &Durum, sec: &[Bolge]) {
+        let (k, saat) = (d.k, self.saat);
+        c.hazirla(ctx, k * ctx.pixels_per_point(), &durum.oyuncular);
+        if let Some(doku) = c.doku_arkada(ctx, Resim::Harita, k * ctx.pixels_per_point()) {
+            let yer = d.kutu(Rect::from_min_size(Pos2::ZERO, vec2(HARITA_EN, HARITA_BOY)));
+            p.image(doku, yer, Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)), BEYAZ);
+        }
+        let bolge = |c: &mut Cizim, id: Bolge, kat: Kat, renk: Color32| {
+            let kutu = c.kutu(id);
+            resim(p, c, Resim::Bolge(id, kat), d.kutu(kutu), kutu.width(), renk);
+        };
+        for id in 0..BOLGE_SAYISI {
+            if let Some(o) = durum.sahip[id] {
+                bolge(c, id, Kat::Desen(o), BEYAZ);
+            }
+        }
+        if let Some((Adim::Dalga { rol, id, kaynak }, t0)) = &self.adim {
+            // Renk dalgası, geldiği yerden başlayarak organın içinde yayılır
+            let t = (saat - t0) as f32;
+            let r = 6.0 + yumusak(t) * 190.0;
+            dalga(p, c, d, *id, Kat::Desen(*rol), *kaynak, 0.0, r, BEYAZ);
+            dalga(p, c, d, *id, Kat::Beyaz, *kaynak, r - 6.0, r, rol_renk(*rol).gamma_multiply(1.0 - t));
+        }
+        for (e, t0) in &self.efektler {
+            if let Efekt::Parla(id) = e {
+                let t = (saat - t0) as f32 / 0.5;
+                if t < 1.0 {
+                    bolge(c, *id, Kat::Beyaz, Color32::from_white_alpha((140.0 * (t * PI).sin()) as u8));
+                }
+            }
+        }
+        let nabiz = 0.5 - 0.5 * (saat as f32 * TAU / 1.2).cos();
+        for &id in sec.iter().chain(&durum.vurgu) {
+            bolge(c, id, Kat::Beyaz, Color32::from_white_alpha((30.0 + 85.0 * nabiz) as u8));
+            bolge(c, id, Kat::Kenar, BEYAZ);
+        }
+    }
+
     fn balon_ciz(&self, p: &Painter, d: &Donusum, durum: &Durum, id: Bolge, sinir: Rangef) {
         let t = match durum.sahip[id] {
             Some(o) => format!("{} · {}", BOLGELER[id].ad, o.ad()),
             None => BOLGELER[id].ad.to_string(),
         };
-        let m = d.p(BOLGELER[id].merkez);
+        let m = d.p(self.merkez(id));
         let g = p.layout_no_wrap(t, el(18.0), BEYAZ);
         let yarim = g.size().x / 2.0 + 12.0;
         let x = m.x.clamp(sinir.min + yarim, (sinir.max - yarim).max(sinir.min + yarim));
@@ -402,6 +529,7 @@ impl Masa {
         let (saat, k) = (self.saat, d.k);
         match &self.adim {
             Some((Adim::Ok { rol, a, b }, _)) => {
+                let (a, b) = (&self.nokta(*a), &self.nokta(*b));
                 let orta = ((a.0 + b.0) / 2.0 + (b.1 - a.1) * 0.25, (a.1 + b.1) / 2.0 - (b.0 - a.0) * 0.25);
                 let egri: Vec<Pos2> = (0..=32).map(|i| d.p(bezier(*a, orta, *b, i as f32 / 32.0))).collect();
                 p.line(egri.clone(), Stroke::new(7.0 * k, Color32::from_white_alpha(200)));
@@ -410,6 +538,7 @@ impl Masa {
                 p.circle_stroke(d.p(*b), (12.0 + 4.0 * (saat as f32 * TAU).sin()) * k, Stroke::new(3.0 * k, rol_renk(*rol)));
             }
             Some((Adim::Ucus { rol, a, b, adet }, t0)) => {
+                let (a, b) = (&self.nokta(*a), &self.nokta(*b));
                 for i in 0..*adet {
                     let t = ((saat - t0) as f32 - i as f32 * UCUS_ARA) / (UCUS_SURE - 0.25 * sapma(i, 3));
                     if !(0.0..1.0).contains(&t) {
@@ -422,13 +551,14 @@ impl Masa {
             }
             _ => {}
         }
-        self.efektler.retain(|(e, t0)| {
+        let mut efektler = std::mem::take(&mut self.efektler);
+        efektler.retain(|(e, t0)| {
             let t = (saat - t0) as f32;
             match e {
                 Efekt::Halka { yer, renk: r, buyuk } => {
                     let q = t / 0.7;
                     if q < 1.0 {
-                        p.circle_stroke(d.p(*yer), (4.0 + yumusak(q) * buyuk) * k, Stroke::new((4.0 * (1.0 - q) + 1.0) * k, renk(*r).gamma_multiply(1.0 - q)));
+                        p.circle_stroke(d.p(self.nokta(*yer)), (4.0 + yumusak(q) * buyuk) * k, Stroke::new((4.0 * (1.0 - q) + 1.0) * k, renk(*r).gamma_multiply(1.0 - q)));
                     }
                     q < 1.0
                 }
@@ -436,6 +566,7 @@ impl Masa {
                     let q = t / 1.3;
                     if q < 1.0 {
                         let soluk = if q < 0.7 { 1.0 } else { (1.0 - q) / 0.3 };
+                        let yer = self.nokta(*yer);
                         let m = d.p((yer.0, yer.1 - 24.0 - 34.0 * yumusak(q)));
                         let boy = el(20.0 * k.max(0.9));
                         for i in 0..8 {
@@ -450,6 +581,7 @@ impl Masa {
                 _ => false,
             }
         });
+        self.efektler = efektler;
         if let Some((Adim::Bildir(rol, yazi), t0)) = &self.adim {
             let t = (saat - t0) as f32;
             let g = p.layout(yazi.clone(), el(28.0), MUREKKEP, 230.0);

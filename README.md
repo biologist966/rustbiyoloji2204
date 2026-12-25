@@ -18,12 +18,10 @@ Oyunun [HTML sürümünden](https://github.com/biologist966/biyoloji2204) ayrı 
 - **Seri modu:** bota karşı, ilk yenilgiye kadar.
 - **Günün soruları:** her gün sınıf başına 20 soru. HTML sürümüyle aynı gün aynı sorular gelir.
 - **Sorular:** HTML sürümündeki 900 soru (sınıf başına 300), kitap sayfalarıyla.
-- **Ayarlar:** sınıf, tema ve konu, zorluk, süre, savunma, mutasyonlar.
+- **Ayarlar:** sınıf, tema ve konu, zorluk, süre, savunma, mutasyonlar, 2D ya da 3D vücut.
+- **3D vücut:** sürükleyerek çevrilen gerçek anatomi modeli; organ seçilirken parçalarına ayrılır, kemikler ve damarlar gizlenebilir. Çizemeyen cihazda oyun 2D sürer.
+- **Hafif görünüm:** eski cihazlarda kendiliğinden açılır; "Ses" kartından değiştirilir.
 - Yanlışlarım, müzik ve ses efektleri. İnternet yalnızca odalar, hesap, Gemini ve yeni sürüm denetimi için gerekir.
-
-## Henüz olmayanlar
-
-HTML sürümünde olup burada olmayan: 3D vücut.
 
 ## Android
 
@@ -78,6 +76,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 | `src/beden.rs` | Roller, 12 bölge, komşuluklar, mutasyonlar |
 | `src/sorular.rs` | Soru havuzu, Günün soruları |
 | `src/masa.rs` | Oyun ekranı: harita, efektler, soru kartı |
+| `src/uc.rs`, `src/sekil.rs` | 3D vücut: çizim, şekiller, dokunulan organ |
 | `src/uygulama.rs` | Menüler ve öbür ekranlar |
 | `src/arac.rs`, `src/cizim.rs` | Düğmeler, renkler, vektör çizimler |
 | `src/ses.rs` | Müzik ve efektler (kodla üretilir) |
@@ -91,3 +90,7 @@ Soruları değiştirmek için `varlik/sorular.json` dosyasını düzenleyip yeni
 ## Lisanslar
 
 Yazı tipleri: Patrick Hand (`varlik/PatrickHand-OFL.txt`) ve Liberation Sans, ikisi de SIL Open Font License 1.1.
+
+## Kaynaklar
+
+3D vücut modeli: BodyParts3D, © The Database Center for Life Science, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (dbarchive.biosciencedbc.jp/en/bodyparts3d). Sadeleştirilmiş hâli `android/app/src/main/assets/model3d.bin` dosyasındadır.

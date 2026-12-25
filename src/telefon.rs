@@ -46,6 +46,10 @@ mod cihaz {
     pub fn ekran_acik(_: bool) {}
     pub fn arkaya_al() {}
     pub fn kopyala(_: &str) {}
+    /// 3D vücut modeli.
+    pub fn model3d() -> Option<std::borrow::Cow<'static, [u8]>> {
+        Some(include_bytes!("../android/app/src/main/assets/model3d.bin").into())
+    }
     pub fn baglanti_ac(_: &str) {}
     pub fn yazi_iste(_: i32, _: &str, _: &str, _: YaziTuru, _: usize) {}
     pub fn yazi_al(_: i32) -> Option<String> {
@@ -61,6 +65,7 @@ mod cihaz {
     use jni::strings::JNIStr;
     use jni::{JavaVM, jni_sig, jni_str};
     use std::ffi::c_void;
+    use std::io::Read;
     use std::path::{Path, PathBuf};
     use std::sync::{Mutex, OnceLock};
     use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::Relaxed};
@@ -82,6 +87,13 @@ mod cihaz {
     /// Uygulamanın yalnızca kendisinin okuyabildiği klasörü.
     pub fn klasor() -> Option<PathBuf> {
         UYGULAMA.get()?.internal_data_path()
+    }
+
+    /// 3D vücut modeli: APK'da bir kez durur, dört işlemcinin dosyalarına ayrı ayrı gömülmez.
+    pub fn model3d() -> Option<std::borrow::Cow<'static, [u8]>> {
+        let mut b = vec![];
+        UYGULAMA.get()?.asset_manager().open(c"model3d.bin")?.read_to_end(&mut b).ok()?;
+        Some(b.into())
     }
 
     pub fn hazirla(ctx: &Context) {

@@ -198,10 +198,10 @@ impl Coklu {
     }
 
     fn basla(&mut self) {
-        for o in &mut self.odalar {
+        for (sira, o) in self.odalar.iter_mut().enumerate() {
             if let Faz::Lobi(oda) = &mut o.faz {
                 let y = Yurutucu::oda_oyunu(self.ayar.clone(), std::mem::take(oda), Some(self.sorular.clone()), rand::random());
-                o.faz = Faz::Oyun(Box::new(Masa::coklu(y)));
+                o.faz = Faz::Oyun(Box::new(Masa::coklu(y, sira)));
                 self.basladi = true;
             }
         }

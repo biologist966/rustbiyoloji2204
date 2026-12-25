@@ -14,10 +14,12 @@ mod masa;
 mod oda;
 mod oyun;
 mod rapor;
+mod sekil;
 mod ses;
 mod sorular;
 mod sorularim;
 mod telefon;
+mod uc;
 mod uygulama;
 
 use eframe::NativeOptions;

@@ -304,6 +304,9 @@ pub mod simge {
     pub const TELEFON: &str = r#"<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M9.5 8h5M9.5 12h5M11 18h2"/>"#;
     pub const ARKADAS: &str = r#"<circle cx="8.5" cy="8.5" r="3.5"/><path d="M2 20c.6-4 3-6 6.5-6s5.9 2 6.5 6M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.6c2.2.8 3.6 2.6 4 5.4"/>"#;
     pub const DURAK: &str = r#"<path d="M8 5v14M16 5v14"/>"#;
+    pub const KEMIK: &str = r##"<path d="M7.5 4.5a2.2 2.2 0 0 0-3 3 2.2 2.2 0 0 0 2 3.2l6.8 6.8a2.2 2.2 0 0 0 3.2 2 2.2 2.2 0 0 0 3-3 2.2 2.2 0 0 0-2-3.2l-6.8-6.8a2.2 2.2 0 0 0-3.2-2z" fill="#f3ead6" stroke-width="1.4"/>"##;
+    pub const DAMAR: &str = r##"<path d="M8 3c0 6-3 8-3 13M12 3v18M16 3c0 6 3 8 3 13" stroke="#dd3333"/>"##;
+    pub const SOLA_CEVIR: &str = r#"<path d="M4 11.5a8 8 0 1 1 2.3 6.1M3.5 5.5v6h6"/>"#;
     pub const YENILE: &str = r#"<path d="M20 11.5a8 8 0 1 0-2.3 6.1M20.5 5.5v6h-6"/>"#;
     pub const ASAGI: &str = r#"<path d="M5 9l7 7 7-7"/>"#;
     pub const YUKARI: &str = r#"<path d="M5 16l7-7 7 7"/>"#;

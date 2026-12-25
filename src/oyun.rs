@@ -49,13 +49,15 @@ pub struct Ayar {
     pub sure: f32,
     pub savunma: bool,
     pub mutasyon: bool,
+    /// 3D vücut; kapalıysa 2D çizim. Kuralları değiştirmez.
+    pub uc_boyut: bool,
     /// Öğretmenin aynı anda açacağı oda sayısı.
     pub oda: usize,
 }
 
 impl Default for Ayar {
     fn default() -> Self {
-        Ayar { sinif: vec![10], zorluk: None, konu: vec![], grup: 3, sure: 15.0, savunma: false, mutasyon: false, oda: 1 }
+        Ayar { sinif: vec![10], zorluk: None, konu: vec![], grup: 3, sure: 15.0, savunma: false, mutasyon: false, uc_boyut: false, oda: 1 }
     }
 }
 

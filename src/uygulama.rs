@@ -15,6 +15,7 @@ use crate::ses::{Ses, Tur};
 use crate::sorular::*;
 use crate::sorularim::{Sorularim, oda_sorulari};
 use crate::telefon;
+use crate::uc::{Uc, zayif_cihaz};
 use eframe::egui::*;
 use rand::seq::SliceRandom;
 use std::collections::HashSet;
@@ -89,6 +90,7 @@ pub struct Uygulama {
     pub coklu: Option<Coklu>,
     pub sor: Sorularim,
     ek_acik: bool,
+    ayar_acik: bool,
     son: Option<Son>,
     gunluk: Option<Gunluk>,
     acik_tema: HashSet<(u8, &'static str)>,
@@ -104,8 +106,11 @@ impl Uygulama {
         bicim_kur(&cc.egui_ctx);
         let kayit = Kayit::oku();
         telefon::hazirla(&cc.egui_ctx);
+        let mut cizim = Cizim::yeni();
+        cizim.hafif = kayit.hafif.unwrap_or_else(zayif_cihaz);
+        cizim.uc = cc.gl.clone().and_then(|gl| Uc::yeni(gl, cizim.hafif, kayit.katman));
         Uygulama {
-            cizim: Cizim::yeni(),
+            cizim,
             ses: Ses::yeni(),
             kayit,
             ekran: Ekran::Ana,
@@ -115,6 +120,7 @@ impl Uygulama {
             coklu: None,
             sor: Sorularim::default(),
             ek_acik: false,
+            ayar_acik: false,
             son: None,
             gunluk: None,
             acik_tema: HashSet::new(),
@@ -380,25 +386,6 @@ impl Uygulama {
                     a.grup = g;
                 }
             });
-            baslik(ui, "Soru süresi", "okuma süresi ayrıca eklenir");
-            izgara(ui, 4, &[10.0f32, 15.0, 20.0, 30.0], |ui, &s| {
-                if Dugme::secenek(&format!("{s} sn"), a.sure == s).goster(ui, c).clicked() {
-                    a.sure = s;
-                }
-            });
-            baslik(ui, "Savunma", "");
-            izgara(ui, 2, &[(false, "Kapalı", "tek soru, hızlı olan alır"), (true, "Açık", "3 soruluk karşılaşma")], |ui, &(v, t, alt)| {
-                if Dugme::secenek(t, a.savunma == v).alt(alt).goster(ui, c).clicked() {
-                    a.savunma = v;
-                }
-            });
-            baslik(ui, "Mutasyonlar", "her rolün gerçek biyolojiye dayanan özel gücü");
-            izgara(ui, 2, &[(false, "Kapalı", "sade oyun"), (true, "Açık", "roller güç kazanır")], |ui, &(v, t, alt)| {
-                if Dugme::secenek(t, a.mutasyon == v).alt(alt).goster(ui, c).clicked() {
-                    a.mutasyon = v;
-                }
-            });
-            ui.add_space(8.0);
             if ogretmen {
                 baslik(ui, "Oda sayısı", "her odaya en fazla 4 öğrenci katılır; her soru bütün odalarda aynı anda sorulur");
                 izgara(ui, 3, &[1usize, 2, 3, 4, 5, 6], |ui, &n| {
@@ -406,19 +393,62 @@ impl Uygulama {
                         a.oda = n;
                     }
                 });
+            }
+            baslik(ui, "Soru süresi", "okuma süresi ayrıca eklenir");
+            izgara(ui, 4, &[10.0f32, 15.0, 20.0, 30.0], |ui, &s| {
+                if Dugme::secenek(&format!("{s} sn"), a.sure == s).goster(ui, c).clicked() {
+                    a.sure = s;
+                }
+            });
+            // Ayrıntılar kapalı durur; özet kartı seçilenleri gösterir
+            ui.add_space(6.0);
+            let ok = if self.ayar_acik { simge::YUKARI } else { simge::ASAGI };
+            if Dugme::ikinci("Ayarlar").renkler(0xffe4c7, 0xf1d3b5).simge(ok, 0xffe4c7, 0x4a2c1f).boy(21.0, 50.0).goster(ui, c).clicked() {
+                self.ayar_acik = !self.ayar_acik;
+            }
+            if self.ayar_acik {
+                baslik(ui, "Savunma", "");
+                izgara(ui, 2, &[(false, "Kapalı", "tek soru, hızlı olan alır"), (true, "Açık", "3 soruluk karşılaşma")], |ui, &(v, t, alt)| {
+                    if Dugme::secenek(t, a.savunma == v).alt(alt).goster(ui, c).clicked() {
+                        a.savunma = v;
+                    }
+                });
+                baslik(ui, "Vücut", "");
+                izgara(ui, 2, &[(false, "2D vücut", "12 bölge"), (true, "3D vücut", "12 bölge, çevirerek seç")], |ui, &(v, t, alt)| {
+                    if Dugme::secenek(t, a.uc_boyut == v).alt(alt).goster(ui, c).clicked() {
+                        a.uc_boyut = v;
+                    }
+                });
+                baslik(ui, "Mutasyonlar", "her rolün gerçek biyolojiye dayanan özel gücü");
+                izgara(ui, 2, &[(false, "Kapalı", "sade oyun"), (true, "Açık", "roller güç kazanır")], |ui, &(v, t, alt)| {
+                    if Dugme::secenek(t, a.mutasyon == v).alt(alt).goster(ui, c).clicked() {
+                        a.mutasyon = v;
+                    }
+                });
+            }
+            ui.add_space(8.0);
+            if ogretmen {
                 oda_sorulari(ui, c, &mut self.kayit.kendi, a);
             }
             let uygun: Vec<_> = sorular.iter().filter(|q| if ogretmen { self.kayit.kendi.secili.contains(&q.id) } else { a.uygun(q) }).collect();
             let n = uygun.len();
             kart(ui, ZEMIN2, |ui| {
                 let say = |k| uygun.iter().filter(|q| q.koken == k).count();
-                let t = if ogretmen {
-                    format!("{n} soru seçili; oyunda yalnızca bunlar sorulur.")
+                let durum = |a| if a { "açık" } else { "kapalı" };
+                let konu = if a.konu.is_empty() { String::new() } else { format!(", konu: {}", a.konu.join(", ")) };
+                let mut t = format!(
+                    "{} vücut (12 bölge), savunma {}, mutasyonlar {}, {} sınıf{konu}, zorluk: {}, {} grup, soru başına {} sn. ",
+                    if a.uc_boyut { "3D" } else { "2D" }, durum(a.savunma), durum(a.mutasyon),
+                    a.sinif.iter().map(|s| format!("{s}.")).collect::<Vec<_>>().join(", "),
+                    a.zorluk.map_or("Karışık", Zorluk::ad), a.grup, a.sure,
+                );
+                if ogretmen {
+                    t += &format!("{n} soru seçili; oyunda yalnızca bunlar sorulur.");
                 } else {
                     let ek: Vec<_> = [(say(Koken::Kendi), "senin sorun"), (say(Koken::YapayZeka), "yapay zekâ sorusu")].into_iter()
                         .filter(|x| x.0 > 0).map(|(n, t)| format!("{n} tanesi {t}")).collect();
-                    format!("Bu seçimde {n} soru var{}.", if ek.is_empty() { String::new() } else { format!(" ({})", ek.join(", ")) })
-                };
+                    t += &format!("Bu seçimde {n} soru var{}.", if ek.is_empty() { String::new() } else { format!(" ({})", ek.join(", ")) });
+                }
                 yazi(ui, t, el(18.0), MUREKKEP);
                 // Bir oyunda grup sayısına göre yaklaşık bu kadar soru gerekir
                 if n < 8 + a.grup * 10 {
@@ -800,6 +830,10 @@ impl Uygulama {
                 if cfg!(target_os = "android") {
                     anahtar(ui, "Titreşim", &mut s.titresim);
                 }
+                if anahtar(ui, "Hafif görünüm", &mut c.hafif) {
+                    self.kayit.hafif = Some(c.hafif);
+                }
+                yazi(ui, "Eski cihazlar için: daha az hareket, basit 3D şekiller.", el(15.0), SOLUK);
                 kapat = Dugme::ana("Tamam").goster(ui, c).clicked();
             }
         });
@@ -831,7 +865,12 @@ impl eframe::App for Uygulama {
         ZEMIN.to_normalized_gamma_f32()
     }
 
-    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, kare: &mut eframe::Frame) {
+        if let Some(u) = &mut self.cizim.uc {
+            u.dokulari_tanit(kare);
+            u.hafif_yap(self.cizim.hafif);
+            self.kayit.katman = u.katman;
+        }
         self.ses.guncelle(&self.kayit.ses);
         self.baglantiyi_isle(&ui.ctx().clone());
         if telefon::geri_basildi() || ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::BrowserBack)) {
