@@ -138,8 +138,8 @@ impl TekOda {
                 None
             }
             Faz::Oyun(m) => {
-                let ust = Frame::new().inner_margin(Margin::symmetric(16, 10)).show(ui, |ui| ui.label(RichText::new(m.evre_yazisi()).font(el(22.0))));
-                let kalan = ui.max_rect().with_min_y(ust.response.rect.bottom());
+                let (ust, kalan) = ui.max_rect().split_top_bottom_at_y(ui.max_rect().top() + 60.0);
+                m.serit(ui.painter(), ust, 12.0);
                 let oyun = &mut ui.new_child(UiBuilder::new().id_salt("oyun").max_rect(kalan));
                 m.goster(oyun, c, ses, false, 0.0).then(|| m.y.durum().clone())
             }
@@ -159,15 +159,15 @@ impl TekOda {
 impl Bitti {
     fn ciz(&mut self, ui: &mut Ui, c: &mut Cizim) {
         if let Some(r) = self.rapor.as_ref().filter(|_| self.rapor_acik) {
-            let geri = Frame::new().inner_margin(12).show(ui, |ui| hap(ui, c, simge::GERI, "Geri").clicked()).inner;
+            let geri = Frame::new().inner_margin(12).show(ui, |ui| geri_dugmesi(ui).clicked()).inner;
             r.goster(ui, c, &mut self.kopyalandi);
             self.rapor_acik = !geri;
             return;
         }
         let d = &self.durum;
         let t = (ui.input(|i| i.time) - self.bas) as f32;
-        sutun(ui, "son", 520.0, |ui| {
-            siralama_ciz(ui, c, d, &d.siralama(), t);
+        sutun(ui, "son", SUTUN, |ui| {
+            siralama_ciz(ui, c, d, &d.siralama(), t, false);
             if self.rapor.is_some() && Dugme::ikinci("Öğretmen raporu").alt("konular ve gruplar").goster(ui, c).clicked() {
                 self.rapor_acik = true;
             }
@@ -293,11 +293,11 @@ impl Uygulama {
                     ui.add_enabled_ui(hazir, |ui| basla = Dugme::ana("Oyunları başlat").goster(ui, c).clicked());
                 }
                 if uzun {
-                    zorla = Dugme::ikinci("Bekleyen odaları şimdi devam ettir").boy(18.0, 44.0).goster(ui, c).clicked();
+                    zorla = Dugme::arac("Bekleyen odaları şimdi devam ettir").goster(ui, c).clicked();
                 }
             };
             let yazilar = |ui: &mut Ui| {
-                yazi(ui, format!("{} oda", k.odalar.len()), el(30.0), VURGU_GOLGE);
+                yazi(ui, format!("{} oda", k.odalar.len()), el(30.0), VURGU);
                 yazi(ui, not.as_str(), el(17.0), SOLUK);
             };
             if genis {
@@ -375,7 +375,7 @@ fn kutu_ciz(ui: &mut Ui, r: Rect, o: &TekOda, ayar: &Ayar, buyuk: bool) -> bool 
     let ui = &mut ui.new_child(UiBuilder::new().id_salt("bas").max_rect(ust.shrink2(vec2(10.0, 4.0))).layout(Layout::left_to_right(Align::Center)));
     ui.label(RichText::new(format!("Oda {}", o.no)).font(el(18.0)));
     ui.label(RichText::new(o.bag.as_ref().map_or("····", |b| b.kod())).font(el(22.0)).background_color(ZEMIN2));
-    let renk = if o.bekledigi().is_some() { VURGU_GOLGE } else { SOLUK };
+    let renk = if o.bekledigi().is_some() { VURGU } else { SOLUK };
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         let tik = kucuk_dugme(ui, if buyuk { "Küçült" } else { "Büyüt" }).clicked();
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(RichText::new(o.hal(ayar)).font(el(15.0)).color(renk)).truncate()));

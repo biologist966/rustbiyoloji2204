@@ -1,6 +1,7 @@
 //! Cebimdeki Biyoloji: Rust sürümü. Bilgisayar ve Android aynı kodu kullanır.
 
 mod ag;
+mod ana;
 mod arac;
 mod beden;
 mod cizim;

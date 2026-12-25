@@ -89,7 +89,7 @@ impl Uygulama {
 
     pub fn guncelle_dugmesi(&mut self, ui: &mut Ui) {
         let Some(s) = self.yeni_surum(&ui.ctx().clone()) else { return };
-        if arac::Dugme::ikinci("Güncelle").alt(&format!("Yeni sürüm var: {}", s.no)).renkler(0xece2fb, 0xc3a9ea).boy(22.0, 66.0).simge(simge::YENILE, 0x7a4bc2, 0xffffff).goster(ui, &mut self.cizim).clicked() {
+        if arac::Dugme::kip("Güncelle", simge::YENILE, 0x7a4bc2, 0xffffff).alt(&format!("Yeni sürüm var: {}", s.no)).renkler(0xece2fb, 0xc3a9ea).goster(ui, &mut self.cizim).clicked() {
             self.kart = Some(Kart::Guncelle);
         }
     }
@@ -98,7 +98,7 @@ impl Uygulama {
     pub fn guncelle_karti(&mut self, ui: &mut Ui) -> bool {
         let Some(s) = &self.kayit.guncel else { return true };
         let c = &mut self.cizim;
-        arac::yazi_orta(ui, "Güncelleme", arac::el(17.0), arac::VURGU_GOLGE);
+        arac::yazi_orta(ui, "Güncelleme", arac::el(17.0), arac::VURGU);
         arac::yazi_orta(ui, "Yeni sürüm var", arac::el(32.0), arac::MUREKKEP);
         arac::yazi_orta(ui, format!("Sendeki sürüm {SURUM}, yenisi {}.", s.no), arac::el(18.0), arac::SOLUK);
         let nasil = if cfg!(target_os = "android") { "Dosya tarayıcında iner. İnince dosyaya dokunup kur." } else { "Dosya tarayıcında iner. İnince bu pencereyi kapatıp yeni dosyayı aç." };

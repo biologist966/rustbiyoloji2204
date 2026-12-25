@@ -372,8 +372,8 @@ impl Uygulama {
         let mesgul = self.cev.is.is_some();
         let v = &mut self.cev;
         let c = &mut self.cizim;
-        sutun(ui, "katil", if v.asama == Asama::Rol { 560.0 } else { 400.0 }, |ui| {
-            yazi(ui, "Odaya katıl", el(36.0), VURGU_GOLGE);
+        sayfa(ui, "katil", |ui| {
+            yazi(ui, "Odaya katıl", el(36.0), VURGU);
             match v.asama {
                 Asama::Kod => {
                     yazi(ui, "Oda kodu", el(20.0), MUREKKEP);
@@ -456,10 +456,10 @@ impl Uygulama {
         }
         let c = &mut self.cizim;
         let vazgec = pencere(ctx, "baglaniyor", |ui| {
-            yazi_orta(ui, "Bağlantı", el(17.0), VURGU_GOLGE);
+            yazi_orta(ui, "Bağlantı", el(17.0), VURGU);
             yazi_orta(ui, "Sunucuya bağlanılıyor…", el(30.0), MUREKKEP);
             yazi(ui, "Sunucu bir süredir kullanılmadıysa uyanması 1 dakika kadar sürebilir.", el(18.0), SOLUK);
-            yazi_orta(ui, format!("{sn:.0} sn"), el(32.0), VURGU_GOLGE);
+            yazi_orta(ui, format!("{sn:.0} sn"), el(32.0), VURGU);
             Dugme::ikinci("Vazgeç").goster(ui, c).clicked()
         });
         if vazgec {
@@ -471,7 +471,7 @@ impl Uygulama {
     pub fn baglanti_karti(&mut self, ui: &mut Ui) -> bool {
         let Some((istek, hata)) = self.cev.hata else { return true };
         let c = &mut self.cizim;
-        yazi_orta(ui, "Bağlantı", el(17.0), VURGU_GOLGE);
+        yazi_orta(ui, "Bağlantı", el(17.0), VURGU);
         yazi_orta(ui, "Bağlanamadı", el(32.0), MUREKKEP);
         yazi(ui, match hata {
             OdaHatasi::Internet => "Bu cihazın internet bağlantısı yok. Wi-Fi ya da mobil veriyi açıp tekrar dene.",
@@ -519,8 +519,7 @@ fn bos_yer(ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 58.0), Sense::hover());
     let p = ui.painter();
     let k = r.shrink(2.0);
-    let kose = [k.left_top(), k.right_top(), k.right_bottom(), k.left_bottom(), k.left_top()];
-    p.extend(Shape::dashed_line(&kose, Stroke::new(2.0, CIZGI), 7.0, 5.0));
+    kesik_kenar(p, k, 16.0);
     p.text(k.left_top() + vec2(14., 6.), Align2::LEFT_TOP, "Boş yer", el(19.0), SOLUK);
     p.text(k.left_bottom() + vec2(14., -6.), Align2::LEFT_BOTTOM, "Kimse katılmazsa bilgisayar oynar", el(15.0), SOLUK);
 }
@@ -562,9 +561,9 @@ fn qr_ciz(ui: &mut Ui, metin: &str) {
 pub fn lobi_ciz(ui: &mut Ui, c: &mut Cizim, ayar: &Ayar, oda: &mut Oda, bag: &Baglanti, dugme: bool) -> (bool, Option<Rol>) {
     let (kod, sunucu) = (bag.kod(), bag.sunucu());
     let (mut basla, mut mutasyon) = (false, None);
-    sutun(ui, "lobi", 560.0, |ui| {
-        yazi(ui, "Bekleme odası", el(36.0), VURGU_GOLGE);
-        yazi_orta(ui, "Gruplar nerede olursa olsun bu kodla katılabilir.", el(18.0), SOLUK);
+    let ic = |ui: &mut Ui| {
+        yazi(ui, "Bekleme odası", el(34.0), VURGU);
+        yazi_orta(ui, "Gruplar nerede olursa olsun bu kodla katılabilir.", el(19.0), SOLUK);
         kod_ciz(ui, kod);
         qr_ciz(ui, &format!("{sunucu}/?oda={kod}"));
         yazi_orta(ui, "Telefon kamerasıyla okut, doğrudan katıl", el(16.0), SOLUK);
@@ -611,6 +610,8 @@ pub fn lobi_ciz(ui: &mut Ui, c: &mut Cizim, ayar: &Ayar, oda: &mut Oda, bag: &Ba
         basla = dugme && Dugme::ana("Oyunu başlat").goster(ui, c).clicked();
         let s = ayar.sinif.iter().map(|s| format!("{s}.")).collect::<Vec<_>>().join(", ");
         yazi_orta(ui, format!("{} grup · {s} sınıf · soru başına {} sn", ayar.grup, ayar.sure), el(16.0), SOLUK);
-    });
+    };
+    // Çoklu odadaki küçük ekranda "Geri" yoktur
+    if dugme { sayfa(ui, "lobi", ic) } else { sutun(ui, "lobi", SUTUN, ic) }
     (basla, mutasyon)
 }

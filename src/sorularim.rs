@@ -195,7 +195,7 @@ fn onay_kutusu(p: &Painter, orta: Pos2, isaretli: bool) {
 
 /// Dokununca açılan başlık satırı.
 fn acilir(ui: &mut Ui, c: &mut Cizim, t: &str, alt: &str, acik: bool) -> bool {
-    Dugme::ikinci(t).alt(alt).simge(if acik { simge::YUKARI } else { simge::ASAGI }, 0xffe4c7, 0x4a2c1f).boy(20.0, 50.0).goster(ui, c).clicked()
+    Dugme::kip(t, if acik { simge::YUKARI } else { simge::ASAGI }, 0xffe4c7, 0x4a2c1f).alt(alt).kutu(34.0).boy(20.0, 50.0).goster(ui, c).clicked()
 }
 
 impl KendiSorular {
@@ -224,16 +224,16 @@ pub fn oda_sorulari(ui: &mut Ui, c: &mut Cizim, k: &mut KendiSorular, a: &Ayar) 
         return;
     }
     ui.columns_const(|[s1, s2]| {
-        if Dugme::ikinci("Görünenleri seç").boy(17.0, 40.0).goster(s1, c).clicked() {
+        if Dugme::arac("Görünenleri seç").boy(17.0, 48.0).goster(s1, c).clicked() {
             k.secili.extend(gorunen.iter().map(|q| q.id.clone()));
         }
-        if Dugme::ikinci("Görünenleri bırak").boy(17.0, 40.0).goster(s2, c).clicked() {
+        if Dugme::arac("Görünenleri bırak").boy(17.0, 48.0).goster(s2, c).clicked() {
             k.secili.retain(|id| gorunen.iter().all(|q| q.id != *id));
         }
     });
     ScrollArea::vertical().id_salt("oda-sorulari").max_height(420.0).min_scrolled_height(420.0).show(ui, |ui| {
         for g in tema_gruplari(&gorunen, &SINIFLAR) {
-            yazi(ui, format!("{}. sınıf · {}", g.sinif, g.tema), el(19.0), VURGU_GOLGE);
+            yazi(ui, format!("{}. sınıf · {}", g.sinif, g.tema), el(19.0), VURGU);
             for q in g.konular.iter().flat_map(|k| &k.1) {
                 let isaretli = k.secili.contains(&q.id);
                 let nereden = match q.koken {
@@ -283,8 +283,8 @@ impl Uygulama {
         let k = &mut self.kayit.kendi;
         let mut kaydet = false;
         let mut degisti = false;
-        sutun(ui, "soru-ekle", 560.0, |ui| {
-            yazi(ui, "Soru ekle", el(36.0), VURGU_GOLGE);
+        sayfa(ui, "soru-ekle", |ui| {
+            yazi(ui, "Soru ekle", el(36.0), VURGU);
             yazi(ui, "Kendi sorunu yaz. 1. şık doğru cevaptır; oyun şıkların yerini her soruşta karıştırır.", el(18.0), SOLUK);
             kart(ui, KART, |ui| {
                 yazi(ui, if s.duzenlenen.is_some() { "Soruyu düzenle" } else { "Yeni soru" }, el(23.0), MUREKKEP);
@@ -386,8 +386,8 @@ impl Uygulama {
         let tum = ui.available_rect_before_wrap();
         let (liste_yeri, alt_yer) = tum.split_top_bottom_at_y(tum.bottom() - 74.0);
         let mut ekle = false;
-        sutun(&mut ui.new_child(UiBuilder::new().id_salt("havuz-liste").max_rect(liste_yeri)), "havuz", 560.0, |ui| {
-            yazi(ui, "Havuzdan soru çek", el(36.0), VURGU_GOLGE);
+        sayfa(&mut ui.new_child(UiBuilder::new().id_salt("havuz-liste").max_rect(liste_yeri)), "havuz", |ui| {
+            yazi(ui, "Havuzdan soru çek", el(36.0), VURGU);
             yazi(ui, "Oyunun soru havuzundaki ders kitabı sorularından seç. Seçtiklerin senin sorularına eklenir ve oda kurarken sorulacak sorular arasında işaretli gelir.", el(18.0), SOLUK);
             baslik(ui, "Sınıf", "");
             izgara(ui, 3, &SINIFLAR, |ui, &x| {
@@ -406,10 +406,10 @@ impl Uygulama {
             let uygun: Vec<&'static Soru> = havuz().iter().filter(|q| q.sinif == s.hv_sinif && s.hv_zorluk.is_none_or(|z| z == q.zorluk)).collect();
             let secilebilir = |l: &[&'static Soru]| -> Vec<&'static str> { l.iter().filter(|q| !var.contains(q.soru.as_str())).map(|q| q.id.as_str()).collect() };
             ui.columns_const(|[a, b]| {
-                if Dugme::ikinci("Hepsini seç").boy(17.0, 40.0).goster(a, c).clicked() {
+                if Dugme::arac("Hepsini seç").boy(17.0, 48.0).goster(a, c).clicked() {
                     s.hv_secim.extend(secilebilir(&uygun));
                 }
-                if Dugme::ikinci("Seçimi temizle").boy(17.0, 40.0).goster(b, c).clicked() {
+                if Dugme::arac("Seçimi temizle").boy(17.0, 48.0).goster(b, c).clicked() {
                     s.hv_secim.clear();
                 }
             });
@@ -432,7 +432,7 @@ impl Uygulama {
                 }
                 let l = secilebilir(&hepsi);
                 let secili = !l.is_empty() && l.iter().all(|x| s.hv_secim.contains(x));
-                if Dugme::ikinci(if secili { "Bu temanın seçimini bırak" } else { "Bu temanın hepsini seç" }).boy(16.0, 38.0).goster(ui, c).clicked() {
+                if Dugme::arac(if secili { "Bu temanın seçimini bırak" } else { "Bu temanın hepsini seç" }).boy(16.0, 38.0).goster(ui, c).clicked() {
                     degistir(&mut s.hv_secim, &l);
                 }
                 for (konu, sorular) in &g.konular {
@@ -451,7 +451,7 @@ impl Uygulama {
                 }
             }
         });
-        let g = (alt_yer.width() - 32.0).min(560.0);
+        let g = (alt_yer.width() - 32.0).min(SUTUN);
         let alt = &mut ui.new_child(UiBuilder::new().id_salt("havuz-alt").max_rect(Rect::from_center_size(alt_yer.center(), vec2(g, 66.0))));
         let n = s.hv_secim.len();
         match &s.hv_durum {
@@ -485,15 +485,15 @@ impl Uygulama {
         let k = &mut self.kayit.kendi;
         let (mut dene, mut yazdir, mut ekle, mut degisti) = (false, false, false, false);
         let anahtar = s.anahtar.get_or_insert_with(|| k.gemini.clone());
-        sutun(ui, "gemini", 560.0, |ui| {
-            yazi(ui, "Yapay zekâ ile soru", el(36.0), VURGU_GOLGE);
+        sayfa(ui, "gemini", |ui| {
+            yazi(ui, "Yapay zekâ ile soru", el(36.0), VURGU);
             yazi(ui, "Gemini, oyunun tarzında kısa, 4 seçenekli sorular yazar. Sorular oyuna eklenmeden önce burada kontrol edilir.", el(18.0), SOLUK);
             kart(ui, KART, |ui| {
                 yazi(ui, "1. Gemini anahtarı", el(23.0), MUREKKEP);
                 alan(ui, "API anahtarı", "AIza…", YaziTuru::Gizli, 200, anahtar);
                 yazi(ui, "Anahtarı Google AI Studio'dan (aistudio.google.com) alırsın: Get API key, sonra Create API key. Anahtar yalnızca bu cihazda saklanır ve yalnızca Google'a gönderilir; öğrenci telefonlarına gitmez.", el(16.0), SOLUK);
                 ui.add_enabled_ui(!mesgul, |ui| dene = Dugme::ana("Kaydet ve dene").goster(ui, c).clicked());
-                if Dugme::ikinci("Anahtarı sil").boy(18.0, 42.0).goster(ui, c).clicked() {
+                if Dugme::arac("Anahtarı sil").goster(ui, c).clicked() {
                     anahtar.clear();
                     k.gemini.clear();
                     s.model = None;
@@ -543,11 +543,11 @@ impl Uygulama {
                 }
                 let say = SINIFLAR.map(|x| format!("{x}. sınıf: {}", l.iter().filter(|&&y| y == x).count())).join(" · ");
                 yazi(ui, format!("{} soru kayıtlı ({say}). {}", l.len(), if k.yz_kapali { "Şu an oyunda kullanılmıyor." } else { "Oyunda kullanılıyor." }), el(17.0), SOLUK);
-                if Dugme::ikinci(if k.yz_kapali { "Oyunda kullan" } else { "Oyunda kullanma" }).boy(18.0, 42.0).goster(ui, c).clicked() {
+                if Dugme::ikinci(if k.yz_kapali { "Oyunda kullan" } else { "Oyunda kullanma" }).goster(ui, c).clicked() {
                     k.yz_kapali = !k.yz_kapali;
                     degisti = true;
                 }
-                if Dugme::ikinci(if s.temizle_onay { "Emin misin? Tekrar bas" } else { "Hepsini sil" }).boy(18.0, 42.0).goster(ui, c).clicked() {
+                if Dugme::ikinci(if s.temizle_onay { "Emin misin? Tekrar bas" } else { "Hepsini sil" }).goster(ui, c).clicked() {
                     if s.temizle_onay {
                         k.sorular.retain(|q| q.koken != Koken::YapayZeka);
                         degisti = true;

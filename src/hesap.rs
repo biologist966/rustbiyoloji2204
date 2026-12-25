@@ -149,23 +149,27 @@ impl Uygulama {
         let e = &mut self.hesap;
         let mesgul = e.is.is_some();
         let ad = self.kayit.hesap.as_ref().map(|h| h.kullanici.as_str());
-        sutun(ui, "hesap", 560.0, |ui| {
-            yazi(ui, "Hesabım", el(36.0), VURGU_GOLGE);
+        sayfa(ui, "hesap", |ui| {
+            yazi(ui, "Hesabım", el(36.0), VURGU);
             match ad {
                 Some(ad) => profil(ui, c, ad),
                 None => ui.add_enabled_ui(!mesgul, |ui| gonder = form(ui, c, e)).inner,
             }
             ui.add_space(8.0);
-            yazi(ui, "Rekorlar", el(26.0), MUREKKEP);
+            yazi(ui, "Rekorlar", el(27.0), MUREKKEP);
             yazi(ui, "Bu cihazda oynanan oyunların en iyileri.", el(18.0), SOLUK);
             rekor_listesi(ui, c, &self.kayit.rekor);
             let t = if self.sifirla_onay { "Emin misin? Silmek için tekrar bas" } else { "Rekorları sıfırla" };
-            sifirla = Dugme::ikinci(t).renkler(0xffe4c7, 0xf1d3b5).goster(ui, c).clicked();
+            let en = ui.painter().layout_no_wrap(t.into(), el(19.0), MUREKKEP).size().x + 32.0;
+            ui.vertical_centered(|ui| {
+                ui.set_max_width(en.min(ui.available_width()));
+                sifirla = Dugme::arac(t).goster(ui, c).clicked();
+            });
             if ad.is_some() {
                 ui.add_space(6.0);
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
                 ui.painter().extend(Shape::dashed_line(&[r.left_center(), r.right_center()], Stroke::new(2.0, CIZGI), 6.0, 5.0));
-                yazi(ui, "Oturum", el(26.0), MUREKKEP);
+                yazi(ui, "Oturum", el(27.0), MUREKKEP);
                 ui.add_enabled_ui(!mesgul, |ui| {
                     cik = Dugme::ikinci("Çıkış yap").goster(ui, c).clicked();
                     let t = if e.sil_onay { "Emin misin? Kalıcı olarak silmek için tekrar bas" } else { "Hesabı sil" };
@@ -239,7 +243,8 @@ fn form(ui: &mut Ui, c: &mut Cizim, e: &mut HesapEkrani) -> bool {
     let mut sec = None;
     ui.columns_const(|[a, b]| {
         for (ui, t, k) in [(a, "Giriş yap", false), (b, "Hesap aç", true)] {
-            if Dugme::secenek(t, e.kayit == k).goster(ui, c).clicked() {
+            let d = if e.kayit == k { Dugme::secenek(t, true) } else { Dugme::arac(t) };
+            if d.goster(ui, c).clicked() {
                 sec = Some(k);
             }
         }

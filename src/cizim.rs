@@ -62,9 +62,15 @@ pub enum Resim {
     Harita,
     /// 3D vücudun koyu zemini.
     KoyuZemin,
+    /// Ana ekranda adın arkasındaki hücreler.
+    VitrinZemin,
+    /// Ana ekranın yan yana dizilen soluk hücreleri.
+    AnaZemin,
     Bolge(Bolge, Kat),
 }
 
+const VITRIN_ZEMIN: &str = r##"<g fill="#f27a49"><path d="M-20 90c30-46 104-40 116 10s-26 84-74 78-70-46-42-88z"/><path d="M300 210c44-30 118-4 118 54s-62 90-112 66-50-88-6-120z"/><circle cx="330" cy="70" r="34"/><circle cx="60" cy="350" r="46"/></g><g fill="#d95322"><circle cx="38" cy="118" r="17"/><circle cx="352" cy="262" r="21"/><circle cx="334" cy="66" r="10"/><circle cx="66" cy="356" r="14"/></g>"##;
+const ANA_ZEMIN: &str = r##"<g fill="#ffe9d2"><path d="M30 40c14-18 46-14 52 6s-10 38-32 36-32-26-20-42z"/><path d="M168 128c20-14 52-2 52 24s-28 40-50 30-22-40-2-54z"/><circle cx="190" cy="40" r="13"/><circle cx="70" cy="190" r="19"/></g>"##;
 const KOYU_ZEMIN: &str = r##"<defs><radialGradient id="a" cx="50%" cy="42%" r="70%"><stop offset="0" stop-color="#2d4d6a"/><stop offset="1" stop-color="#0c1a27"/></radialGradient></defs>
 <rect width="360" height="640" rx="22" fill="url(#a)"/><g fill="none" stroke="#6cc3e8"><ellipse cx="180" cy="606" rx="118" ry="17" stroke-width="2" opacity=".45"/><ellipse cx="180" cy="606" rx="84" ry="11" stroke-width="1.4" opacity=".35"/></g>"##;
 
@@ -277,6 +283,8 @@ impl Cizim {
             Resim::Simge(ic, renk) => (kare(24.), format!(r#"<g fill="none" stroke="{0}" color="{0}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">{ic}</g>"#, hex(renk))),
             Resim::Vitrin => (Rect::from_min_size(pos2(50., 8.), vec2(260., 330.)), format!("<defs>{}</defs>{}{}", self.beden.defs, self.beden.golgesiz(), self.beden.organ)),
             Resim::Harita => (Rect::from_min_size(pos2(0., 0.), vec2(HARITA_EN, HARITA_BOY)), self.harita_svg()),
+            Resim::VitrinZemin => (Rect::from_min_size(pos2(0., 0.), vec2(400., 480.)), VITRIN_ZEMIN.into()),
+            Resim::AnaZemin => (kare(260.), ANA_ZEMIN.into()),
             Resim::KoyuZemin => (Rect::from_min_size(pos2(0., 0.), vec2(HARITA_EN, HARITA_BOY)), KOYU_ZEMIN.into()),
             Resim::Bolge(id, kat) => (self.yerler().kutu[id], self.beden.bolge_svg(id, kat)),
         }

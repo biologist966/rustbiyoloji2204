@@ -115,8 +115,8 @@ impl Rapor {
 
     /// `kopyalandi`: "Raporu kopyala"ya basıldığı an.
     pub fn goster(&self, ui: &mut Ui, c: &mut Cizim, kopyalandi: &mut Option<f64>) {
-        sutun(ui, "rapor", 560.0, |ui| {
-            yazi(ui, "Öğretmen raporu", el(36.0), VURGU_GOLGE);
+        sayfa(ui, "rapor", |ui| {
+            yazi(ui, "Öğretmen raporu", el(36.0), VURGU);
             yazi(ui, format!("{} soru soruldu. Konu ve soru istatistiklerinde yalnızca öğrenci gruplarının cevapları sayıldı.", self.soru_sayisi), el(18.0), SOLUK);
             kart(ui, KART, |ui| {
                 yazi(ui, "Tekrar edilmesi önerilen konular", el(23.0), MUREKKEP);

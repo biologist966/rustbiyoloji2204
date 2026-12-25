@@ -89,7 +89,7 @@ Soruları değiştirmek için `varlik/sorular.json` dosyasını düzenleyip yeni
 
 ## Lisanslar
 
-Yazı tipleri: Patrick Hand (`varlik/PatrickHand-OFL.txt`) ve Liberation Sans, ikisi de SIL Open Font License 1.1.
+Yazı tipleri: Patrick Hand (`varlik/PatrickHand-OFL.txt`) ve Roboto (`varlik/Roboto-OFL.txt`), ikisi de SIL Open Font License 1.1.
 
 ## Kaynaklar
 
