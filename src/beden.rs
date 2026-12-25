@@ -12,6 +12,7 @@ pub enum Rol {
 }
 
 pub struct Mutasyon {
+    pub kimlik: &'static str,
     pub ad: &'static str,
     pub tur: &'static str,
     pub kisa: &'static str,
@@ -28,6 +29,25 @@ impl Rol {
             Rol::Mantar => "Mantar",
             Rol::Savunma => "Savunma Hücreleri",
         }
+    }
+
+    /// Mesajlarda ve kayıtlarda kullanılan ad.
+    pub fn kimlik(self) -> &'static str {
+        match self {
+            Rol::Virus => "virus",
+            Rol::Bakteri => "bakteri",
+            Rol::Mantar => "mantar",
+            Rol::Savunma => "savunma",
+        }
+    }
+
+    /// Metin içinde "(sen)" yazılacak yeri gösteren im. Aynı metin herkese gider;
+    /// her cihaz imi kendine göre doldurur (`Durum::doldur`).
+    pub fn im(self) -> char {
+        char::from_u32(0xE000 + self as u32).unwrap()
+    }
+    pub fn imden(c: char) -> Option<Rol> {
+        Rol::HEPSI.into_iter().find(|r| r.im() == c)
     }
 
     pub fn bilgi(self) -> &'static str {
@@ -53,24 +73,28 @@ impl Rol {
     pub fn mutasyon(self) -> Mutasyon {
         match self {
             Rol::Virus => Mutasyon {
+                kimlik: "mutasyon",
                 ad: "Mutasyon",
                 tur: "Oyunda 1 kez",
                 kisa: "Kaybettiğin bir karşılaşmayı bir kez yeniden oynarsın. Savunma Hücrelerinin seni tanıyan belleği de silinir.",
                 bio: "Virüsler çoğalırken genetik malzemelerinde sık sık değişiklik (mutasyon) olur. Değişen virüsü bağışıklık sistemi tanıyamayabilir; grip aşısının her yıl yenilenmesinin nedeni budur.",
             },
             Rol::Bakteri => Mutasyon {
+                kimlik: "endospor",
                 ad: "Endospor",
                 tur: "Oyunda 1 kez · kendiliğinden",
                 kisa: "Başlangıç bölgen düşecekken bir kez dayanır.",
                 bio: "Bazı bakteriler (örneğin Bacillus ve Clostridium) kuraklık, aşırı sıcak gibi kötü koşullarda dayanıklı bir endospor oluşturur. Koşullar düzelince endospordan yeniden bakteri oluşur.",
             },
             Rol::Mantar => Mutasyon {
+                kimlik: "spor",
                 ad: "Spor yayılımı",
                 tur: "Oyunda 1 kez",
                 kisa: "Bir kez, komşu olmayan herhangi bir organı hedef seçebilirsin.",
                 bio: "Mantarlar sporlarla çoğalır. Çok hafif olan sporlar havayla uzaklara taşınır; örneğin Aspergillus sporları solunumla akciğerlere ulaşabilir.",
             },
             Rol::Savunma => Mutasyon {
+                kimlik: "bellek",
                 ad: "Bağışıklık belleği",
                 tur: "Sürekli",
                 kisa: "Bir mikrobu bir kez yendikten sonra, ona karşı sonraki karşılaşmalarda ikiniz de doğru bilirseniz sen kazanırsın.",

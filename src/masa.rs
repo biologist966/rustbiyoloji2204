@@ -29,7 +29,9 @@ pub struct Masa {
     pub y: Yurutucu,
     /// Ekranın şu an yaptığı iş ve başladığı an.
     adim: Option<(Adim, f64)>,
-    /// Oyun saati: menü açıkken durur.
+    /// Bu ekran üstüne düşeni yaptı; öbür cihazlar bekleniyor.
+    yanitlandi: bool,
+    /// Oyun saati: menü açıkken ve öğretmen duraklatınca durur.
     saat: f64,
     son_kare: Option<f64>,
     efektler: Vec<(Efekt, f64)>,
@@ -71,21 +73,33 @@ impl Donusum {
 
 impl Masa {
     pub fn yeni(y: Yurutucu) -> Self {
-        Masa { y, adim: None, saat: 0.0, son_kare: None, efektler: vec![], soru: None, spor_acik: false, balon: None, mut_kart: None }
+        Masa { y, adim: None, yanitlandi: false, saat: 0.0, son_kare: None, efektler: vec![], soru: None, spor_acik: false, balon: None, mut_kart: None }
     }
 
     fn yanitla(&mut self, c: Cevap) {
         self.y.cevapla(c);
-        self.adim = None;
+        self.yanitlandi = true;
+    }
+
+    /// Kullanıcıdan beklenen iş ve başladığı an.
+    fn acik_adim(&self) -> Option<(&Adim, f64)> {
+        self.adim.as_ref().filter(|_| !self.yanitlandi).map(|(a, t)| (a, *t))
+    }
+
+    pub fn cevrimici(&self) -> bool {
+        self.y.durum().oda != OdaTuru::Yok
     }
 
     /// Süresi dolan işleri bitirir ve oyunu ilerletir. Oyun bittiyse `true`.
     fn ilerle(&mut self, ses: &Ses) -> bool {
+        self.y.saat(self.saat);
         loop {
-            if let Some((a, t0)) = &self.adim {
-                match sure(a) {
-                    Some(s) if self.saat - t0 >= s as f64 => self.yanitla(Cevap::Tamam),
-                    _ => return false,
+            if let Some((a, t0)) = self.acik_adim() {
+                let gecen = self.saat - t0;
+                match a {
+                    Adim::MutasyonSor { sure: Some(s), .. } if gecen >= *s as f64 => self.yanitla(Cevap::Evet(false)),
+                    a if sure(a).is_some_and(|s| gecen >= s as f64) => self.yanitla(Cevap::Tamam),
+                    _ => {}
                 }
             }
             let adim = self.y.ilerlet();
@@ -109,6 +123,7 @@ impl Masa {
                 _ => self.soru = None,
             }
             self.spor_acik = false;
+            self.yanitlandi = false;
             self.adim = Some((a, self.saat));
         }
     }
@@ -133,14 +148,18 @@ impl Masa {
     /// `yan_ust`: yan sütunun üstünde başka şeye (üst çubuk) ayrılan yükseklik.
     pub fn goster(&mut self, ui: &mut Ui, c: &mut Cizim, ses: &Ses, durdu: bool, yan_ust: f32) -> bool {
         let simdi = ui.input(|i| i.time);
-        if let (Some(o), false) = (self.son_kare, durdu) {
-            // Uygulama arka planda kaldıysa o süre oyundan yenmez
-            self.saat += (simdi - o).min(0.5);
+        // Birlikte oyunda menü açmak oyunu durdurmaz, uygulamadan çıkanı da öbürleri beklemez
+        let cevrimici = self.cevrimici();
+        let durdu = durdu && !cevrimici;
+        let durakladi = self.y.durum().durakladi;
+        if let (Some(o), false) = (self.son_kare, durdu || durakladi) {
+            self.saat += if cevrimici { simdi - o } else { (simdi - o).min(0.5) };
         }
         self.son_kare = Some(simdi);
         if !durdu && self.ilerle(ses) {
             return true;
         }
+        let durdu = durdu || durakladi;
 
         let tum = ui.available_rect_before_wrap();
         let (genis, harita, yan) = match Self::yerlesim(tum) {
@@ -209,7 +228,7 @@ impl Masa {
     }
 
     fn secilebilir(&self) -> &[Bolge] {
-        match &self.adim {
+        match self.acik_adim() {
             Some((Adim::Sec { spor, .. }, _)) if self.spor_acik => spor,
             Some((Adim::Sec { hedef, .. }, _)) => hedef,
             _ => &[],
@@ -255,7 +274,7 @@ impl Masa {
             }
         }
         let nabiz = 0.5 - 0.5 * (saat as f32 * TAU / 1.2).cos();
-        for &id in &sec {
+        for &id in sec.iter().chain(&durum.vurgu) {
             bolge(c, id, Kat::Beyaz, Color32::from_white_alpha((30.0 + 85.0 * nabiz) as u8));
             bolge(c, id, Kat::Kenar, BEYAZ);
         }
@@ -423,7 +442,7 @@ impl Masa {
             let mut p = ui.painter().clone();
             p.multiply_opacity(gorunur);
             golgeli(&p, k, 16, BEYAZ, CIZGI, 2.0);
-            if o == d.ben {
+            if Some(o) == d.ben {
                 p.rect_stroke(k, 16, Stroke::new(2.5, VURGU), StrokeKind::Outside);
             }
             rol_ciz(&p, c, o, pos2(k.left() + 18.0, k.center().y), 26.0);
@@ -435,8 +454,9 @@ impl Masa {
 
     fn durum_karti(&self, ui: &mut Ui, c: &mut Cizim) {
         let d = self.y.durum();
-        let sira_bende = matches!(self.adim, Some((Adim::Sec { .. }, _)));
-        let (zemin, y1, y2) = if sira_bende { (rol_renk(d.ben).lerp_to_gamma(MUREKKEP, 0.25), BEYAZ, BEYAZ) } else { (KART, MUREKKEP, SOLUK) };
+        let ben = d.ben.filter(|_| matches!(self.acik_adim(), Some((Adim::Sec { .. }, _))));
+        let sira_bende = ben.is_some();
+        let (zemin, y1, y2) = if let Some(ben) = ben { (rol_renk(ben).lerp_to_gamma(MUREKKEP, 0.25), BEYAZ, BEYAZ) } else { (KART, MUREKKEP, SOLUK) };
         kart(ui, zemin, |ui| {
             ui.horizontal(|ui| {
                 if let Some(r) = d.yazi.rol {
@@ -449,15 +469,15 @@ impl Masa {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     let (b, a) = if alcak_mi(ui.ctx().content_rect().size()) { (18.0, 15.0) } else { (21.0, 17.0) };
-                    yazi(ui, d.yazi.baslik.as_str(), el(b), y1);
-                    yazi(ui, d.yazi.alt.as_str(), el(a), y2);
+                    yazi(ui, d.doldur(&d.yazi.baslik), el(b), y1);
+                    yazi(ui, d.doldur(&d.yazi.alt), el(a), y2);
                 });
             });
         });
     }
 
     fn spor_dugmesi(&mut self, ui: &mut Ui, c: &mut Cizim) {
-        if let Some((Adim::Sec { spor, .. }, _)) = &self.adim
+        if let Some((Adim::Sec { spor, .. }, _)) = self.acik_adim()
             && !spor.is_empty()
         {
             let t = if self.spor_acik { "Vazgeç, komşu organ seç" } else { "Spor yayılımını kullan (1 kez)" };
@@ -497,7 +517,7 @@ impl Masa {
                     }
                 });
             };
-            kart(ui, if o == d.ben { renk(0xfff1e0) } else { KART }, |ui| kart_ui(ui));
+            kart(ui, if Some(o) == d.ben { renk(0xfff1e0) } else { KART }, |ui| kart_ui(ui));
         }
     }
 
@@ -506,10 +526,12 @@ impl Masa {
     /// Sonuç kartında "Devam" denirse `Some(true)`.
     fn soru_ekrani(&mut self, ui: &mut Ui, c: &mut Cizim, ses: &Ses, durdu: bool) -> Option<bool> {
         let saat = self.saat;
-        let (ben, sinir) = { let d = self.y.durum(); (d.ben, d.ayar.sure) };
+        let d = self.y.durum().clone();
+        let sinir = d.ayar.sure;
+        let yanitlandi = self.yanitlandi;
         let q = self.soru.as_mut()?;
         let gecen = q.gecen(saat);
-        let acik = gecen >= 0.0 && q.sonuc.is_none();
+        let acik = gecen >= 0.0 && q.sonuc.is_none() && !yanitlandi;
         let kalan = (q.tur.sure - gecen.max(0.0)).max(0.0);
         let mut cevap = None;
 
@@ -536,6 +558,8 @@ impl Masa {
         let alcak = alcak_mi(ui.max_rect().size());
         let zaman = match (acik, q.tur.ben_var) {
             _ if q.sonuc.is_some() => String::new(),
+            _ if yanitlandi && q.secilen.is_some() => (if alcak { "Cevabın alındı" } else { "Cevabın alındı · diğerleri bekleniyor" }).into(),
+            _ if yanitlandi && q.tur.ben_var => "Süre doldu".into(),
             (false, true) => (if alcak { "Soruyu oku…" } else { "Soruyu oku, süre birazdan başlıyor…" }).into(),
             (false, false) => (if alcak { "İzliyorsun" } else { "Bu soruyu izliyorsun" }).into(),
             (true, true) => format!("{} saniye", kalan.ceil()),
@@ -561,9 +585,9 @@ impl Masa {
                         ui.set_max_width(ui.available_width() - zaman_en);
                         ui.spacing_mut().item_spacing.y = 2.0;
                         if !alcak {
-                            yazi(ui, q.tur.ust.as_str(), el(16.0), SOLUK);
+                            yazi(ui, d.doldur(&q.tur.ust), el(16.0), SOLUK);
                         }
-                        yazi(ui, q.tur.baslik.as_str(), el(if alcak { 20.0 } else { 23.0 }), MUREKKEP);
+                        yazi(ui, d.doldur(&q.tur.baslik), el(if alcak { 20.0 } else { 23.0 }), MUREKKEP);
                     });
                 }).response.rect;
                 if alcak {
@@ -586,11 +610,13 @@ impl Masa {
                     if gecen < 0.0 {
                         ui.set_opacity(0.4);
                     }
+                    let dogru = q.sonuc.as_ref().map(|(s, _)| s.dogru);
                     let siralar: Vec<_> = q.tur.sira.iter().copied().enumerate().collect();
                     izgara(ui, if alcak && ui.available_width() > 390.0 { 2 } else { 1 }, &siralar, |ui, &(i, k)| {
-                        let hal = match &q.sonuc {
-                            Some(_) if k == soru.dogru => Hal::Dogru,
+                        let hal = match dogru {
+                            Some(x) if k == x => Hal::Dogru,
                             Some(_) if q.secilen == Some(k) => Hal::Yanlis,
+                            None if q.secilen == Some(k) => Hal::Secili,
                             _ => Hal::Normal,
                         };
                         let r = secenek(ui, i, &soru.secenekler[k], hal, acik && q.tur.ben_var);
@@ -609,17 +635,29 @@ impl Masa {
                             yazi(ui, format!("{}: {}", b.rol.ad(), if geldi { "Cevapladı" } else { "Düşünüyor…" }), el(18.0), MUREKKEP);
                         });
                     }
+                    for &p in &q.tur.uzaklar {
+                        ui.horizontal(|ui| {
+                            rol_koy(ui, c, p, 30.0);
+                            // Katılan cihaz kimin cevapladığını bilmez, yalnızca kimlere sorulduğunu gösterir
+                            let t = match (d.misafir, d.cevapladi[p as usize]) {
+                                (true, _) => d.adi(p),
+                                (_, true) => format!("{}: Cevapladı", p.ad()),
+                                _ => format!("{}: Düşünüyor…", p.ad()),
+                            };
+                            yazi(ui, t, el(18.0), MUREKKEP);
+                        });
+                    }
                 }
                 if let Some((s, t0)) = &q.sonuc {
                     let bas = ui.cursor().top();
-                    devam = sonuc_karti(ui, c, s, soru, ben, sinir, (saat - t0) as f32);
+                    devam = sonuc_karti(ui, c, s, &d, sinir, (saat - t0) as f32, yanitlandi);
                     if !q.kaydirildi {
                         let r = Rect::from_x_y_ranges(ui.max_rect().x_range(), bas..=ui.cursor().top());
                         ui.scroll_to_rect(r, Some(Align::Max));
                         q.kaydirildi = saat - t0 > 0.1;
                     }
                     // İlk an: cevap için basılan tuş sonucu da geçmesin
-                    if !durdu && saat - t0 > 0.3 && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space)) {
+                    if !durdu && !yanitlandi && s.dugme.is_some() && saat - t0 > 0.3 && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space)) {
                         devam = true;
                     }
                 }
@@ -638,28 +676,35 @@ impl Masa {
     fn kartlar(&mut self, ctx: &Context, c: &mut Cizim) {
         let tamam_tusu = |ctx: &Context| ctx.input(|i| i.key_pressed(Key::Enter));
         let mut cevap = None;
+        let d = self.y.durum().clone();
         match &self.adim {
-            Some((Adim::Duyuru { ust, baslik, metin, liste }, _)) => pencere(ctx, "duyuru", |ui| {
-                yazi_orta(ui, *ust, el(17.0), VURGU_GOLGE);
-                yazi_orta(ui, baslik.as_str(), el(34.0), MUREKKEP);
-                yazi(ui, metin.as_str(), el(18.0), SOLUK);
+            Some((Adim::Duyuru { ust, baslik, metin, liste, tamam }, _)) => pencere(ctx, "duyuru", |ui| {
+                yazi_orta(ui, ust.as_str(), el(17.0), VURGU_GOLGE);
+                yazi_orta(ui, d.doldur(baslik), el(34.0), MUREKKEP);
+                yazi(ui, d.doldur(metin), el(18.0), SOLUK);
                 for (r, t) in liste {
                     ui.horizontal(|ui| {
                         rol_koy(ui, c, *r, 34.0);
-                        yazi(ui, t.as_str(), el(18.0), MUREKKEP);
+                        yazi(ui, d.doldur(t), el(18.0), MUREKKEP);
                     });
                 }
-                if Dugme::ana("Tamam").goster(ui, c).clicked() || tamam_tusu(ui.ctx()) {
+                if self.yanitlandi {
+                    yazi_orta(ui, bekleme_yazisi(&d), el(19.0), SOLUK);
+                } else if *tamam && (Dugme::ana("Tamam").goster(ui, c).clicked() || tamam_tusu(ui.ctx())) {
                     cevap = Some(Cevap::Tamam);
                 }
             }),
-            Some((Adim::MutasyonSor(r), _)) => {
-                let m = r.mutasyon();
+            Some((Adim::MutasyonSor { rol, sure }, t0)) if !self.yanitlandi => {
+                let m = rol.mutasyon();
+                let kalan = sure.map(|s| (s as f64 - (self.saat - t0)).max(0.0).ceil());
                 pencere(ctx, "mutasyon-sor", |ui| {
                     yazi_orta(ui, "Mutasyon", el(17.0), VURGU_GOLGE);
                     yazi_orta(ui, format!("{} kullanılsın mı?", m.ad), el(30.0), MUREKKEP);
                     yazi(ui, m.kisa, el(18.0), SOLUK);
                     yazi(ui, "Oyunda yalnızca 1 kez kullanabilirsin.", el(17.0), SOLUK);
+                    if let Some(sn) = kalan {
+                        yazi_orta(ui, format!("{sn} saniye"), el(18.0), SOLUK);
+                    }
                     if Dugme::ana("Evet, kullan").goster(ui, c).clicked() {
                         cevap = Some(Cevap::Evet(true));
                     }
@@ -687,7 +732,7 @@ impl Masa {
                         rol_koy(ui, c, *rol, 40.0);
                         ui.vertical(|ui| {
                             yazi(ui, format!("Mutasyon · {}", rol.ad()), el(16.0), SOLUK);
-                            yazi(ui, format!("{}: {ek}", m.ad), el(20.0), MUREKKEP);
+                            yazi(ui, format!("{}: {}", m.ad, d.doldur(ek)), el(20.0), MUREKKEP);
                         });
                     });
                     yazi(ui, m.bio, duz(14.0), MUREKKEP);
@@ -699,6 +744,10 @@ impl Masa {
             }
         }
     }
+}
+
+fn bekleme_yazisi(d: &Durum) -> String {
+    if d.bekleyen > 0 { format!("Diğerleri bekleniyor… ({})", d.bekleyen) } else { "Diğerleri bekleniyor…".into() }
 }
 
 fn yer_siniri(alan: Rect) -> Rangef {
@@ -740,6 +789,8 @@ fn dalga(p: &Painter, c: &mut Cizim, d: &Donusum, id: Bolge, kat: Kat, merkez: N
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hal {
     Normal,
+    /// Seçildi, doğrusu henüz belli değil.
+    Secili,
     Dogru,
     Yanlis,
 }
@@ -756,6 +807,7 @@ pub fn secenek(ui: &mut Ui, sira: usize, t: &str, hal: Hal, etkin: bool) -> Resp
     let (zemin, kenar) = match hal {
         Hal::Dogru => (renk(0xdff3e4), Some(DOGRU)),
         Hal::Yanlis => (renk(0xfbe2df), Some(YANLIS)),
+        Hal::Secili => (BEYAZ, Some(VURGU)),
         Hal::Normal if etkin && r.hovered() => (renk(0xfff1e0), None),
         Hal::Normal => (BEYAZ, None),
     };
@@ -770,7 +822,7 @@ pub fn secenek(ui: &mut Ui, sira: usize, t: &str, hal: Hal, etkin: bool) -> Resp
     if etkin { r.on_hover_cursor(CursorIcon::PointingHand) } else { r }
 }
 
-fn sonuc_karti(ui: &mut Ui, c: &mut Cizim, s: &SoruSonucu, soru: &crate::sorular::Soru, ben: Rol, sinir: f32, t: f32) -> bool {
+fn sonuc_karti(ui: &mut Ui, c: &mut Cizim, s: &SoruSonucu, d: &Durum, sinir: f32, t: f32, yanitlandi: bool) -> bool {
     kart(ui, KART, |ui| {
         ui.horizontal(|ui| {
             if let Some(r) = s.ikon {
@@ -778,8 +830,8 @@ fn sonuc_karti(ui: &mut Ui, c: &mut Cizim, s: &SoruSonucu, soru: &crate::sorular
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                yazi(ui, s.baslik.as_str(), el(22.0), MUREKKEP);
-                yazi(ui, s.alt.as_str(), el(17.0), SOLUK);
+                yazi(ui, d.doldur(&s.baslik), el(22.0), MUREKKEP);
+                yazi(ui, d.doldur(&s.alt), el(17.0), SOLUK);
             });
         });
         for (i, x) in s.cevaplar.iter().enumerate() {
@@ -790,8 +842,15 @@ fn sonuc_karti(ui: &mut Ui, c: &mut Cizim, s: &SoruSonucu, soru: &crate::sorular
                 p.text(pos2(r.left() + 8.0, y), Align2::CENTER_CENTER, i + 1, el(18.0), SOLUK);
             }
             rol_ciz(p, c, x.rol, pos2(r.left() + 34.0, y), 28.0);
-            let ad = if x.rol == ben { format!("{} (sen)", x.rol.ad()) } else { x.rol.ad().into() };
-            p.text(pos2(r.left() + 54.0, y), Align2::LEFT_CENTER, ad, el(if r.width() < 300.0 { 16.0 } else { 18.0 }), MUREKKEP);
+            // Uzun ad ("Savunma Hücreleri (oda kurucusu)") süreye değmesin diye küçülür
+            let yer = r.width() - 54.0 - 130.0;
+            let mut boy = 18.0;
+            let mut ad = p.layout_no_wrap(d.adi(x.rol), el(boy), MUREKKEP);
+            while ad.size().x > yer && boy > 11.0 {
+                boy -= 1.0;
+                ad = p.layout_no_wrap(d.adi(x.rol), el(boy), MUREKKEP);
+            }
+            p.galley(pos2(r.left() + 54.0, y - ad.size().y / 2.0), ad, MUREKKEP);
             let (hukum, hr) = match (x.sure, x.dogru) {
                 (None, _) => ("Süre doldu", SOLUK),
                 (_, true) => ("Doğru", DOGRU),
@@ -807,9 +866,15 @@ fn sonuc_karti(ui: &mut Ui, c: &mut Cizim, s: &SoruSonucu, soru: &crate::sorular
             p.rect_filled(Rect::from_min_size(cubuk.min, vec2(cubuk.width() * oran, 6.0)), 3, if x.sure.is_none() { renk(0xc9b8ac) } else { hr });
         }
         ui.separator();
-        yazi(ui, format!("Doğru cevap: {}", soru.secenekler[soru.dogru]), kalin(15.0), MUREKKEP);
-        yazi(ui, soru.aciklama.as_str(), duz(15.0), MUREKKEP);
-        yazi(ui, format!("Kaynak: {}", soru.kaynak), duz(13.0), SOLUK);
-        Dugme::ana(s.dugme).boy(21.0, 48.0).goster(ui, c).clicked()
+        yazi(ui, format!("Doğru cevap: {}", s.dogru_metin), kalin(15.0), MUREKKEP);
+        yazi(ui, s.aciklama.as_str(), duz(15.0), MUREKKEP);
+        if !s.kaynak.is_empty() {
+            yazi(ui, format!("Kaynak: {}", s.kaynak), duz(13.0), SOLUK);
+        }
+        match s.dugme {
+            _ if yanitlandi => yazi_orta(ui, bekleme_yazisi(d), el(18.0), SOLUK).clicked(),
+            Some(t) => Dugme::ana(t).boy(21.0, 48.0).goster(ui, c).clicked(),
+            None => yazi_orta(ui, "Öğretmen ekranında “Haritada gör” denince harita açılacak.", el(17.0), SOLUK).clicked(),
+        }
     })
 }

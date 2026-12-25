@@ -2,6 +2,7 @@
 
 use crate::beden::Rol;
 use crate::cizim::{Cizim, Resim};
+use crate::telefon;
 use eframe::egui::*;
 use std::sync::Arc;
 
@@ -273,13 +274,14 @@ pub mod simge {
     pub const KISI: &str = r#"<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4.5 4-6.5 8-6.5s7 2 8 6.5"/>"#;
     pub const EKRAN: &str = r#"<rect x="3" y="4" width="18" height="12.5" rx="2.5"/><path d="M8.5 20.5h7M12 16.5v4"/>"#;
     pub const SIMSEK: &str = r#"<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>"#;
-    pub const TAKVIM: &str = r#"<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 2.5v4M16 2.5v4M8.5 15l2.3 2.2L15.5 13"/>"#;
     pub const SORU: &str = r#"<path d="M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.3-1.7 2.7M12 18.6v.1"/>"#;
     pub const EV: &str = r#"<path d="M4 11l8-7 8 7M6 9.5V20h4.5v-5.5h3V20H18V9.5"/>"#;
     pub const SES: &str = r#"<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>"#;
     pub const SESSIZ: &str = r#"<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/>"#;
     pub const DNA: &str = r#"<path d="M7 3c0 6 10 6 10 12 0 3-2 5-2 6M17 3c0 6-10 6-10 12 0 3 2 5 2 6M8 7h8M8 17h8M9.5 12h5" stroke-width="1.8"/>"#;
     pub const GERI: &str = r#"<path d="M15 5l-7 7 7 7"/>"#;
+    pub const TELEFON: &str = r#"<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M9.5 8h5M9.5 12h5M11 18h2"/>"#;
+    pub const ARKADAS: &str = r#"<circle cx="8.5" cy="8.5" r="3.5"/><path d="M2 20c.6-4 3-6 6.5-6s5.9 2 6.5 6M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.6c2.2.8 3.6 2.6 4 5.4"/>"#;
     pub const ASAGI: &str = r#"<path d="M5 9l7 7 7-7"/>"#;
     pub const YUKARI: &str = r#"<path d="M5 16l7-7 7 7"/>"#;
 }
@@ -300,6 +302,21 @@ pub fn hap(ui: &mut Ui, c: &mut Cizim, svg: &'static str, t: &str) -> Response {
     let i = Rect::from_center_size(pos2(k.left() + 23.0, k.center().y), Vec2::splat(22.0));
     resim(p, c, Resim::Simge(svg, 0x4a2c1f), i, 24.0, BEYAZ);
     p.galley(pos2(i.right() + bosluk, k.center().y - g.size().y / 2.0), g, MUREKKEP);
+    r
+}
+
+/// Satır içindeki küçük düğme (sil, düzenle).
+pub fn kucuk_dugme(ui: &mut Ui, t: &str) -> Response {
+    let g = ui.painter().layout_no_wrap(t.into(), el(17.0), MUREKKEP);
+    let (yer, r) = ui.allocate_exact_size(vec2(g.size().x + 26.0, 40.0), Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(accesskit::Role::Button, ui.is_enabled(), t));
+    let r = r.on_hover_cursor(CursorIcon::PointingHand);
+    let k = yer.with_max_y(yer.bottom() - 3.0);
+    golgeli(ui.painter(), k, 12, if r.hovered() { ZEMIN } else { BEYAZ }, CIZGI, 3.0);
+    if r.has_focus() {
+        ui.painter().rect_stroke(k.expand(1.0), 13, Stroke::new(2.0, VURGU), StrokeKind::Outside);
+    }
+    ui.painter().galley(k.center() - g.size() / 2.0, g, MUREKKEP);
     r
 }
 
@@ -341,5 +358,73 @@ mod testler {
             assert!(eksik.is_empty(), "{yazi:?}: {eksik:?}");
         }
         ctx.end_pass().drop_without_applying_deltas();
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum YaziTuru {
+    Satir,
+    /// Yalnızca rakam.
+    Sayi,
+    Adres,
+    /// Birkaç satır.
+    Uzun,
+    /// Yazılanı göstermez.
+    Gizli,
+}
+
+/// Yazı girme kutusu. Telefonda dokununca Android'in kendi yazma penceresi açılır:
+/// NativeActivity'de ekran klavyesi Türkçe harfleri oyuna ulaştıramaz.
+pub struct YaziKutusu<'a> {
+    pub ad: &'a str,
+    pub ipucu: &'a str,
+    pub tur: YaziTuru,
+    pub en_cok: usize,
+    pub boy: f32,
+}
+
+impl YaziKutusu<'_> {
+    pub fn goster(self, ui: &mut Ui, metin: &mut String) -> Response {
+        let kimlik = ui.scope_id().with(self.ad);
+        if let Some(t) = telefon::yazi_al(kimlik.value() as i32) {
+            *metin = t;
+        }
+        let hiza = if self.tur == YaziTuru::Sayi { Align::Center } else { Align::Min };
+        let yer = ui.painter().add(Shape::Noop);
+        let r = if cfg!(target_os = "android") {
+            let ic = ui.available_width() - 24.0;
+            let (t, renk) = if metin.is_empty() { (self.ipucu, SOLUK.gamma_multiply(0.6)) } else { (metin.as_str(), MUREKKEP) };
+            let t = if self.tur == YaziTuru::Gizli && !metin.is_empty() { "•".repeat(t.chars().count().min(24)) } else { t.into() };
+            let mut is = text::LayoutJob::simple(t, el(self.boy), renk, ic);
+            is.halign = hiza;
+            let g = ui.painter().layout_job(is);
+            let (r, cevap) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y + 20.0), Sense::click());
+            let x = if hiza == Align::Center { r.center().x } else { r.left() + 12.0 };
+            ui.painter().galley(pos2(x, r.top() + 10.0), g, renk);
+            if cevap.clicked() {
+                telefon::yazi_iste(kimlik.value() as i32, self.ad, metin, self.tur, self.en_cok);
+            }
+            cevap
+        } else {
+            let kutu = if self.tur == YaziTuru::Uzun { TextEdit::multiline(metin).desired_rows(2) } else { TextEdit::singleline(metin) };
+            kutu.password(self.tur == YaziTuru::Gizli)
+                .id(kimlik)
+                .font(el(self.boy))
+                .hint_text(RichText::new(self.ipucu).font(el(self.boy)).color(SOLUK.gamma_multiply(0.6)))
+                .char_limit(self.en_cok)
+                .align(Align2([hiza, Align::Center]))
+                .desired_width(f32::INFINITY)
+                .frame(Frame::new().inner_margin(Margin::symmetric(12, 10)))
+                .show(ui)
+                .response
+                .response
+        };
+        if self.tur == YaziTuru::Sayi {
+            metin.retain(|c| c.is_ascii_digit());
+        }
+        r.widget_info(|| WidgetInfo::labeled(accesskit::Role::TextInput, true, self.ad));
+        let kenar = Stroke::new(3.0, if r.has_focus() { VURGU } else { CIZGI });
+        ui.painter().set(yer, epaint::RectShape::new(r.rect, 16, BEYAZ, kenar, StrokeKind::Inside));
+        r
     }
 }

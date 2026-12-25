@@ -1,13 +1,14 @@
 //! Soru havuzu ve "Günün soruları" seçimi.
 
-use serde::Deserialize;
-use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+use std::sync::{OnceLock, RwLock};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Zorluk {
     Kolay,
+    #[default]
     Orta,
     Zor,
 }
@@ -33,7 +34,22 @@ impl Zorluk {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+/// Sorunun nereden geldiği.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Koken {
+    /// Uygulamaya gömülü havuz.
+    #[default]
+    Hazir,
+    /// Kullanıcı yazdı.
+    Kendi,
+    /// Kullanıcı havuzdan kendi sorularına çekti.
+    Havuzdan,
+    /// Gemini yazdı.
+    YapayZeka,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Soru {
     pub id: String,
     pub sinif: u8,
@@ -46,6 +62,16 @@ pub struct Soru {
     pub dogru: usize,
     pub aciklama: String,
     pub kaynak: String,
+    #[serde(default)]
+    pub koken: Koken,
+}
+
+impl Soru {
+    /// Oyun sorulara `&'static` ile bakar. Çalışırken gelen soru (odadan ya da kullanıcıdan)
+    /// uygulama kapanana kadar bellekte kalır; tanesi 1 KB'ı bulmaz.
+    pub fn kalici(self) -> &'static Soru {
+        Box::leak(Box::new(self))
+    }
 }
 
 /// Uygulamaya gömülü 900 soruluk havuz.
@@ -57,27 +83,81 @@ pub fn havuz() -> &'static [Soru] {
     })
 }
 
+/// Sorular ve Gemini'ninkilerin oyunda kullanılıp kullanılmayacağı.
+static EK: RwLock<(Vec<&'static Soru>, bool)> = RwLock::new((Vec::new(), true));
+
+/// Kullanıcının kendi soruları (yazdıkları, havuzdan çektikleri, Gemini'ninkiler).
+pub fn ek_sorular() -> Vec<&'static Soru> {
+    EK.read().unwrap().0.clone()
+}
+
+/// Değişmeyen sorular yeniden kopyalanmaz.
+pub fn ek_sorulari_kur(l: &[Soru], yz_acik: bool) {
+    let mut ek = EK.write().unwrap();
+    let yeni = l.iter().map(|q| ek.0.iter().copied().find(|e| *e == q).unwrap_or_else(|| q.clone().kalici())).collect();
+    *ek = (yeni, yz_acik);
+}
+
+/// Oyunda sorulabilecek bütün sorular. Havuzdan çekilenler zaten havuzda olduğu için iki kez sayılmaz.
+pub fn butun() -> Vec<&'static Soru> {
+    let ek = EK.read().unwrap();
+    let kullanilir = |q: &&'static Soru| match q.koken {
+        Koken::Havuzdan => false,
+        Koken::YapayZeka => ek.1,
+        _ => true,
+    };
+    havuz().iter().chain(ek.0.iter().copied().filter(kullanilir)).collect()
+}
+
 pub struct TemaGrubu {
     pub sinif: u8,
     pub tema: &'static str,
-    /// Konu adı ve soru sayısı, havuzda ilk geçtiği sırada.
-    pub konular: Vec<(&'static str, usize)>,
+    /// Konu adı ve soruları, havuzda ilk geçtiği sırada.
+    pub konular: Vec<(&'static str, Vec<&'static Soru>)>,
 }
 
 /// Seçilen sınıfların konularını ders kitabındaki temalara göre gruplar.
-pub fn tema_gruplari(siniflar: &[u8]) -> Vec<TemaGrubu> {
-    let mut gruplar: BTreeMap<(u8, &'static str), Vec<(&'static str, usize)>> = BTreeMap::new();
-    for q in havuz().iter().filter(|q| siniflar.contains(&q.sinif)) {
-        let konular = gruplar.entry((q.sinif, q.tema.as_str())).or_default();
+pub fn tema_gruplari(sorular: &[&'static Soru], siniflar: &[u8]) -> Vec<TemaGrubu> {
+    let mut gruplar: BTreeMap<(u8, &'static str), Vec<_>> = BTreeMap::new();
+    for q in sorular.iter().copied().filter(|q| siniflar.contains(&q.sinif)) {
+        let konular: &mut Vec<(&str, Vec<_>)> = gruplar.entry((q.sinif, q.tema.as_str())).or_default();
         match konular.iter_mut().find(|(k, _)| *k == q.konu) {
-            Some((_, n)) => *n += 1,
-            None => konular.push((&q.konu, 1)),
+            Some((_, l)) => l.push(q),
+            None => konular.push((&q.konu, vec![q])),
         }
     }
     gruplar
         .into_iter()
         .map(|((sinif, tema), konular)| TemaGrubu { sinif, tema, konular })
         .collect()
+}
+
+/// Türkçe küçük harf: "I" -> "ı", "İ" -> "i".
+pub fn kucuk(t: &str) -> String {
+    t.chars().flat_map(|c| match c {
+        'I' => vec!['ı'],
+        'İ' => vec!['i'],
+        c => c.to_lowercase().collect(),
+    }).collect()
+}
+
+/// Kullanıcının yazdığı konunun ders kitabındaki teması: aynı adlı konu, yoksa ortak kökü en çok olan.
+pub fn tema_bul(sinif: u8, konu: &str) -> String {
+    let kokler = |t: &str| -> HashSet<String> {
+        kucuk(t).split(|c: char| !c.is_alphabetic()).filter(|w| w.chars().count() >= 4).map(|w| w.chars().take(5).collect()).collect()
+    };
+    let k = kokler(konu);
+    let mut en = (0, "Diğer konular");
+    for q in havuz().iter().filter(|q| q.sinif == sinif) {
+        if q.konu == konu {
+            return q.tema.clone();
+        }
+        let ortak = kokler(&q.konu).intersection(&k).count();
+        if ortak > en.0 {
+            en = (ortak, &q.tema);
+        }
+    }
+    en.1.into()
 }
 
 pub const GUN_ADET: usize = 20;
@@ -105,7 +185,6 @@ pub fn gunun_sorulari(tarih: &str, sinif: u8) -> Vec<&'static Soru> {
 #[cfg(test)]
 mod testler {
     use super::*;
-    use std::collections::HashSet;
 
     #[test]
     fn havuz_eksiksiz() {

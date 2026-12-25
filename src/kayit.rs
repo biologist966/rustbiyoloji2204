@@ -1,9 +1,11 @@
 //! Ayarlar, rekorlar ve tarih. Bu cihazda tek bir JSON dosyasında saklanır.
 
+use crate::ag;
 use crate::beden::Rol;
 use crate::oyun::Ayar;
+use crate::sorular::Soru;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -64,6 +66,41 @@ impl Rekorlar {
     }
 }
 
+/// Katılınan odadaki kimlik: uygulama kapanıp açılsa da aynı role dönülebilir.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Oturum {
+    pub kod: String,
+    pub id: String,
+    pub rol: Rol,
+    /// 1970'ten beri saniye.
+    pub t: u64,
+}
+
+const OTURUM_OMRU: u64 = 4 * 3600;
+
+fn simdi() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+impl Oturum {
+    pub fn yeni(kod: String, id: String, rol: Rol) -> Self {
+        Oturum { kod, id, rol, t: simdi() }
+    }
+}
+
+/// Kullanıcının yazdığı, havuzdan çektiği ve Gemini'ye yazdırdığı sorular.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KendiSorular {
+    pub sorular: Vec<Soru>,
+    /// Öğretmen odasında sorulacakların kimlikleri.
+    pub secili: BTreeSet<String>,
+    /// Gemini'nin soruları oyunda kullanılmasın.
+    pub yz_kapali: bool,
+    /// Kullanıcının kendi Gemini anahtarı.
+    pub gemini: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kayit {
@@ -72,6 +109,10 @@ pub struct Kayit {
     pub rekor: Rekorlar,
     /// Günün soruları: tarih -> sınıf -> en çok doğru.
     pub gunluk: BTreeMap<String, BTreeMap<u8, u32>>,
+    pub oturum: Option<Oturum>,
+    /// Kullanıcının değiştirdiği oyun sunucusu; boşsa varsayılan.
+    pub sunucu: String,
+    pub kendi: KendiSorular,
 }
 
 #[cfg(target_os = "android")]
@@ -93,6 +134,9 @@ impl Kayit {
             .unwrap_or_default();
         k.ayar = k.ayar.duzelt();
         k.ses.seviye = k.ses.seviye.clamp(0.0, 1.0);
+        k.oturum = k.oturum.filter(|o| simdi().saturating_sub(o.t) < OTURUM_OMRU);
+        k.kendi.sorular.retain(|q| q.dogru < 4 && (9..=11).contains(&q.sinif));
+        k.kendi.yenile();
         k
     }
 
@@ -108,6 +152,15 @@ impl Kayit {
         }
     }
 
+    pub fn sunucu_adresi(&self) -> String {
+        ag::adres_duzelt(&self.sunucu)
+    }
+    pub fn sunucu_yaz(&mut self, adres: &str) {
+        let a = ag::adres_duzelt(adres);
+        self.sunucu = if a == ag::SUNUCU { String::new() } else { a };
+        self.yaz();
+    }
+
     pub fn gunluk_yaz(&mut self, tarih: &str, sinif: u8, dogru: u32) -> bool {
         let en = self.gunluk.entry(tarih.into()).or_default().entry(sinif).or_insert(0);
         let yeni = dogru > *en;
@@ -121,8 +174,7 @@ impl Kayit {
 
 /// Türkiye saatiyle (UTC+3) bugün: YYYY-AA-GG.
 pub fn bugun() -> String {
-    let sn = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    let (y, a, g) = gunden_tarih((sn + 3 * 3600).div_euclid(86400));
+    let (y, a, g) = gunden_tarih((simdi() as i64 + 3 * 3600).div_euclid(86400));
     format!("{y:04}-{a:02}-{g:02}")
 }
 

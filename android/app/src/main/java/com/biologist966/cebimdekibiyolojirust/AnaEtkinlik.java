@@ -1,5 +1,6 @@
 package com.biologist966.cebimdekibiyolojirust;
 
+import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.content.Context;
 import android.content.Intent;
@@ -14,10 +15,15 @@ import android.os.Bundle;
 import android.os.Process;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
@@ -25,7 +31,7 @@ import java.io.File;
 
 /**
  * Oyunun kendisi Rust'tadır (libcebimdeki.so). Bu sınıf yalnızca telefona özgü işleri yapar:
- * çentik payı, geri hareketi, ses, titreşim. Rust tarafı: src/telefon.rs.
+ * çentik payı, geri hareketi, ses, titreşim, yazma penceresi. Rust tarafı: src/telefon.rs.
  */
 public class AnaEtkinlik extends NativeActivity {
     static {
@@ -39,6 +45,8 @@ public class AnaEtkinlik extends NativeActivity {
     private static native void geri();
 
     private static native void durum(boolean onde);
+
+    private static native void yaziGeldi(int kimlik, String metin);
 
     // Aşağıdaki alanlara yalnızca ana iş parçacığında dokunulur
     private SoundPool efektler;
@@ -230,6 +238,49 @@ public class AnaEtkinlik extends NativeActivity {
             } else {
                 v.vibrate(ms);
             }
+        });
+    }
+
+    /** Yazma penceresi. {@code tur}, Rust'taki YaziTuru sırasıdır: satır, sayı, adres, uzun, gizli. */
+    @SuppressWarnings("unused")
+    public void yaziIste(int kimlik, String ad, String metin, int tur, int enCok) {
+        runOnUiThread(() -> {
+            if (isFinishing()) return;
+            int[] girdi = {
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+                    InputType.TYPE_CLASS_NUMBER,
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            };
+            EditText kutu = new EditText(this);
+            kutu.setInputType(girdi[tur]);
+            kutu.setFilters(new InputFilter[]{new InputFilter.LengthFilter(enCok)});
+            kutu.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+            kutu.setText(metin);
+            kutu.setSelection(kutu.length());
+            FrameLayout cerceve = new FrameLayout(this);
+            int bosluk = Math.round(20 * getResources().getDisplayMetrics().density);
+            cerceve.setPadding(bosluk, bosluk / 2, bosluk, 0);
+            cerceve.addView(kutu);
+            AlertDialog pencere = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle(ad)
+                    .setView(cerceve)
+                    .setPositiveButton(R.string.tamam, (p, dugme) -> yaziGeldi(kimlik, kutu.getText().toString()))
+                    .setNegativeButton(R.string.vazgec, null)
+                    .create();
+            // Klavyedeki "Bitti" de Tamam sayılır
+            kutu.setOnEditorActionListener((v, eylem, tus) -> {
+                if (eylem != EditorInfo.IME_ACTION_DONE) return false;
+                yaziGeldi(kimlik, kutu.getText().toString());
+                pencere.dismiss();
+                return true;
+            });
+            if (pencere.getWindow() != null) {
+                pencere.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            }
+            pencere.show();
+            kutu.requestFocus();
         });
     }
 

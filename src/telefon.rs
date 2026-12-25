@@ -1,6 +1,7 @@
 //! Telefona özgü işler: çentik payı, geri hareketi, arka plan, titreşim.
 //! Android dışında hepsi boştur.
 
+use crate::arac::YaziTuru;
 use eframe::egui::{Context, RawInput};
 use eframe::egui::epaint::MarginF32;
 
@@ -44,18 +45,22 @@ mod cihaz {
     pub fn olcek_ayarla(_: &Context, _: &RawInput) {}
     pub fn ekran_acik(_: bool) {}
     pub fn arkaya_al() {}
+    pub fn yazi_iste(_: i32, _: &str, _: &str, _: YaziTuru, _: usize) {}
+    pub fn yazi_al(_: i32) -> Option<String> {
+        None
+    }
 }
 
 #[cfg(target_os = "android")]
 mod cihaz {
     use super::*;
     use winit::platform::android::activity::AndroidApp;
-    use jni::objects::{JObject, JValue};
+    use jni::objects::{JObject, JString, JValue};
     use jni::strings::JNIStr;
     use jni::{JavaVM, jni_sig, jni_str};
     use std::ffi::c_void;
     use std::path::{Path, PathBuf};
-    use std::sync::OnceLock;
+    use std::sync::{Mutex, OnceLock};
     use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::Relaxed};
 
     static UYGULAMA: OnceLock<AndroidApp> = OnceLock::new();
@@ -65,6 +70,8 @@ mod cihaz {
     static GERI: AtomicBool = AtomicBool::new(false);
     static DURAKLADI: AtomicBool = AtomicBool::new(false);
     static ACIK: AtomicBool = AtomicBool::new(false);
+    /// Yazma penceresinden gelen: kutunun kimliği ve yazı.
+    static YAZILAN: Mutex<Option<(i32, String)>> = Mutex::new(None);
 
     pub fn basla(app: &AndroidApp) {
         let _ = UYGULAMA.set(app.clone());
@@ -134,6 +141,16 @@ mod cihaz {
     pub fn acilamadi() {
         cagir(jni_str!("acilamadi"), jni_sig!("()V"), &[]);
     }
+    /// Yazma penceresini açar; sonuç [`yazi_al`] ile alınır.
+    pub fn yazi_iste(kimlik: i32, ad: &str, metin: &str, tur: YaziTuru, en_cok: usize) {
+        metinli(&[ad, metin], |l| {
+            cagir(jni_str!("yaziIste"), jni_sig!("(ILjava/lang/String;Ljava/lang/String;II)V"),
+                &[JValue::Int(kimlik), JValue::Object(&l[0]), JValue::Object(&l[1]), JValue::Int(tur as i32), JValue::Int(en_cok as i32)]);
+        });
+    }
+    pub fn yazi_al(kimlik: i32) -> Option<String> {
+        YAZILAN.lock().unwrap().take_if(|x| x.0 == kimlik).map(|x| x.1)
+    }
     pub fn titret(ms: i32) {
         cagir(jni_str!("titret"), jni_sig!("(I)V"), &[JValue::Int(ms)]);
     }
@@ -144,12 +161,17 @@ mod cihaz {
         cagir(jni_str!("efekt"), jni_sig!("(I)V"), &[JValue::Int(sira)]);
     }
     pub fn sesler_hazir(klasor: &Path) {
+        metinli(&[&klasor.to_string_lossy()], |l| cagir(jni_str!("seslerHazir"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&l[0])]));
+    }
+
+    /// Metinleri Java'nın metinlerine çevirip `f`ye verir.
+    fn metinli(l: &[&str], f: impl FnOnce(&[JObject])) {
         let Some(app) = UYGULAMA.get() else { return };
         // SAFETY: `cagir` ile aynı
         let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
         let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-            let yol = env.new_string(klasor.to_string_lossy())?;
-            cagir(jni_str!("seslerHazir"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&yol)]);
+            let l = l.iter().map(|t| env.new_string(t).map(JObject::from)).collect::<Result<Vec<_>, _>>()?;
+            f(&l);
             Ok(())
         });
     }
@@ -176,6 +198,18 @@ mod cihaz {
     #[unsafe(no_mangle)]
     extern "system" fn Java_com_biologist966_cebimdekibiyolojirust_AnaEtkinlik_geri(_: *mut c_void, _: *mut c_void) {
         GERI.store(true, Relaxed);
+        uyandir();
+    }
+
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_com_biologist966_cebimdekibiyolojirust_AnaEtkinlik_yaziGeldi<'a>(
+        mut env: jni::EnvUnowned<'a>, _: *mut c_void, kimlik: i32, metin: JString<'a>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            *YAZILAN.lock().unwrap() = Some((kimlik, metin.try_to_string(env)?));
+            Ok(())
+        })
+        .resolve::<jni::errors::LogErrorAndDefault>();
         uyandir();
     }
 

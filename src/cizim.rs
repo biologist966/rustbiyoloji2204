@@ -114,7 +114,7 @@ fn svg(kutu: Rect, ic: &str) -> String {
     format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="{x} {y} {w} {h}">{ic}</svg>"#)
 }
 
-fn rol_svg(r: Rol) -> String {
+pub fn rol_svg(r: Rol) -> String {
     let mut s = String::new();
     match r {
         Rol::Virus => {

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- İnternet izni yoktur: oyun tamamen telefonda çalışır -->
+    <!-- Yalnızca birlikte oynamak için; tek cihazda oyun internetsiz çalışır -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />

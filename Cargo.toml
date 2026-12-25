@@ -1,6 +1,6 @@
 [package]
 name = "cebimdeki-biyoloji"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 description = "Cebimdeki Biyoloji: lise biyoloji bilgi yarışması oyunu (Rust sürümü)"
 
@@ -13,6 +13,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.9"
 resvg = { version = "0.50", default-features = false }
+# Şifreleme için `ring`: varsayılan aws-lc, Android ve Windows'a derlenirken CMake ister
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+qrcodegen = "1.8"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["x11", "wayland"] }

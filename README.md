@@ -6,20 +6,24 @@ Oyunun [HTML sürümünden](https://github.com/biologist966/biyoloji2204) ayrı 
 
 ## Bu sürümde olanlar
 
+- **Arkadaşla oyna:** oda kurulur, öbür telefonlar 4 rakamlı kodla (ya da QR ile) katılır. Boş kalan grupları bilgisayar oynar.
+- **Odaya katıl:** arkadaşın ya da öğretmenin odasına. HTML sürümüyle aynı sunucu ve aynı mesajlar kullanılır: iki sürüm aynı odada oynayabilir. Bağlantı koparsa aynı role dönülür.
+- **Oda kur:** öğretmen ekranı; gruplar telefonlarından oynar, yalnızca öğretmenin işaretlediği sorular sorulur.
+- **Ek Ayarlar:** kendi sorunu yazma, havuzdan soru çekme, Gemini ile soru yazdırma (anahtarı kullanıcı girer, yalnızca o cihazda saklanır).
 - **Tek cihazda oyna:** 2-4 grup, diğerlerini bilgisayar oynar. Başlangıç, yerleşme ve yayılma evreleri.
 - **Seri modu:** bota karşı, ilk yenilgiye kadar.
 - **Günün soruları:** her gün sınıf başına 20 soru. HTML sürümüyle aynı gün aynı sorular gelir.
 - **Sorular:** HTML sürümündeki 900 soru (sınıf başına 300), kitap sayfalarıyla.
 - **Ayarlar:** sınıf, tema ve konu, zorluk, süre, savunma, mutasyonlar.
-- Rekorlar, Yanlışlarım, müzik ve ses efektleri. İnternet gerekmez.
+- Rekorlar, Yanlışlarım, müzik ve ses efektleri. İnternet yalnızca odalar ve Gemini için gerekir.
 
 ## Henüz olmayanlar
 
-HTML sürümünde olup burada olmayanlar: 3D vücut, internetten birlikte oynama (oda kurma, arkadaşla oyna, çoklu oda), öğrenci hesapları, öğretmen araçları (soru ekleme, yapay zekâ ile soru, rapor).
+HTML sürümünde olup burada olmayanlar: 3D vücut, öğrenci hesapları, öğretmen raporu, odayı duraklatma, birden fazla oda.
 
 ## Android
 
-Tek APK, Android 5.0 (2014) ve sonrasındaki bütün telefon ve tabletler içindir: 32 ve 64 bit ARM ile Intel işlemciler, 16 KB bellek sayfalı yeni telefonlar, dik ve yatay ekran, çentik. İnternet izni istemez. HTML sürümünün uygulamasıyla aynı telefonda birlikte durabilir.
+Tek APK, Android 5.0 (2014) ve sonrasındaki bütün telefon ve tabletler içindir: 32 ve 64 bit ARM ile Intel işlemciler, 16 KB bellek sayfalı yeni telefonlar, dik ve yatay ekran, çentik. İnternet izni odalar ve Gemini içindir. HTML sürümünün uygulamasıyla aynı telefonda birlikte durabilir.
 
 Derlemek için Android SDK (platform 36), NDK r28 ya da yenisi, JDK 17+ ve rustup gerekir:
 
@@ -59,6 +63,9 @@ cargo build --release --target x86_64-pc-windows-gnu
 | Dosya | İçindekiler |
 | --- | --- |
 | `src/oyun.rs` | Oyunun kuralları (ekrandan bağımsız) ve testleri |
+| `src/ag.rs` | Oyun sunucusuna bağlantı (HTML sürümünün sunucusu) |
+| `src/oda.rs` | Odadaki cihazların mesajları |
+| `src/lobi.rs` | Oda kurma ve katılma ekranları |
 | `src/beden.rs` | Roller, 12 bölge, komşuluklar, mutasyonlar |
 | `src/sorular.rs` | Soru havuzu, Günün soruları |
 | `src/masa.rs` | Oyun ekranı: harita, efektler, soru kartı |
@@ -66,7 +73,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 | `src/arac.rs`, `src/cizim.rs` | Düğmeler, renkler, vektör çizimler |
 | `src/ses.rs` | Müzik ve efektler (kodla üretilir) |
 | `src/kayit.rs` | Ayar ve rekorların saklanması |
-| `src/telefon.rs` | Android'e özgü işler: çentik, geri hareketi, titreşim |
+| `src/telefon.rs` | Android'e özgü işler: çentik, geri hareketi, titreşim, yazma penceresi |
 | `android/` | Android projesi ve derleme betiği |
 | `varlik/` | Sorular, vücut çizimi, yazı tipleri, simge |
 

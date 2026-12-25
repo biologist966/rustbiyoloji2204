@@ -12,8 +12,10 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 
 derle() { # rust hedefi, NDK adı, APK klasörü
     local degisken=CARGO_TARGET_$(echo "$1" | tr 'a-z-' 'A-Z_')
+    # Şifreleme kütüphanesinin (ring) C kodu NDK ile derlenir
+    local alt=${1//-/_}
     # 16384: Android 15+ telefonların bir kısmı 16 KB bellek sayfası kullanır
-    env "${degisken}_LINKER=$ARACLAR/$2$API-clang" \
+    env "CC_$alt=$ARACLAR/$2$API-clang" "AR_$alt=$ARACLAR/llvm-ar" "${degisken}_LINKER=$ARACLAR/$2$API-clang" \
         "${degisken}_RUSTFLAGS=-Clink-arg=-Wl,-z,max-page-size=16384 -Clink-arg=-Wl,-z,defs" \
         cargo rustc --quiet --manifest-path ../Cargo.toml --lib --release --crate-type cdylib \
         --target "$1" --target-dir "../target/android-$3"
