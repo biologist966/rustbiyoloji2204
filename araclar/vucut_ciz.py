@@ -7,6 +7,7 @@ Gerekenler: numpy, contourpy. Çalıştırma: python3 araclar/vucut_ciz.py
 import json
 import math
 import pathlib
+import re
 
 import contourpy
 import numpy as np
@@ -344,7 +345,7 @@ def bosaltim():
                 cizgi([(151, 324 + dy), (147.4, 328 + dy), (149, 333 + dy)], "#d8b48e", 2.4, 0.8)
                 dal((147, 328 + dy), 3.1, 5, 0.8, "#5e2520", 2, 0.5, 0.9)
             organ([(140, 308.6 + dy), (146, 309.6 + dy), (150, 315 + dy), (150, 321.4 + dy), (147.4, 326 + dy), (147.6, 331 + dy), (149.4, 336 + dy), (147.6, 342.6 + dy), (142, 346 + dy), (135.4, 344.4 + dy),
-                   (131, 338 + dy), (129.4, 328 + dy), (131, 317 + dy), (135, 310.6 + dy)], "#94503f", "#4d1d17", "#c98f7a", "#57231c", ic)
+                   (131, 338 + dy), (129.4, 328 + dy), (131, 317 + dy), (135, 310.6 + dy)], "#a34c44", "#4d1d17", "#d4917f", "#57231c", ic)
         if sol:
             S.append('<g transform="matrix(-1 0 0 1 360 0)">')
         c()
@@ -480,6 +481,20 @@ def bacak():
         cizgi([(x, y), (x - 0.4, y + 4), (x, y + 7)], "#b97a5e", 1.2, 0.8)
 
 
+def ac(m):
+    """Rengi açar (OKLab): orta tonlar en çok, konturlar az açılır; böylece ayrıntı ve biçim kaybolmaz."""
+    c = np.array([int(m[1][i:i + 2], 16) for i in (0, 2, 4)]) / 255
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    a = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]])
+    b = np.array([[0.2104542553, 0.793617785, -0.0040720468], [1.9779984951, -2.428592205, 0.4505937099], [0.0259040371, 0.4072456, -0.4331496]])
+    lab = b @ np.cbrt(a @ c)
+    lab[0] += 0.15 * math.exp(-(((lab[0] - 0.58) / 0.17) ** 2))
+    lab[1:] *= 1.12
+    c = np.clip(np.linalg.inv(a) @ (np.linalg.inv(b) @ lab) ** 3, 0, 1)
+    c = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+    return "#" + "".join(f"{round(x * 255):02x}" for x in c)
+
+
 def main():
     for c in (ana_damarlar, bogaz, akciger, kalp, bosaltim, pankreas, karin_ust, ince_bagirsak, kalin_bagirsak, mesane):
         c()
@@ -491,7 +506,7 @@ def main():
     # Gövdenin geçişleri korunur, organların eski geçişleri ve kırpma yolları yenilenir
     sabit = [s for s in d["DEFS"].splitlines() if any(f'id="{k}"' in s for k in ("gTen", "gBas", "fGolge"))]
     d["DEFS"] = "\n".join(sabit + DEFS)
-    d["ORGAN"] = '<g id="organlar">' + "\n".join(S) + "</g>"
+    d["ORGAN"] = '<g id="organlar">' + re.sub(r"#([0-9a-f]{6})\b", ac, "\n".join(S)) + "</g>"
     kalp_yolu = egri(KALP, True)
     alan = d["D12"]["ALAN"]
     alan["kalp"] = kalp_yolu
