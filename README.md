@@ -105,6 +105,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 | `src/telefon.rs` | Android'e özgü işler: çentik, geri hareketi, titreşim, yazma penceresi |
 | `android/` | Android projesi ve derleme betiği |
 | `varlik/` | Sorular, vücut çizimi, yazı tipleri, simge |
+| `araclar/vucut_ciz.py` | 2D vücuttaki organları çizip `varlik/vucut.json` içine yazar (yalnızca çizimi değiştirirken gerekir) |
 
 Soruları değiştirmek için `varlik/sorular.json` dosyasını düzenleyip yeniden derleyin. İlk seçenek doğru cevaptır; oyun sırayı karıştırır.
 

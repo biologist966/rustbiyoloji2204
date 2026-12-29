@@ -265,10 +265,10 @@ impl Cizim {
         let (govde, bas) = (&b.govde, &b.bas);
         let kenarlar: String = (0..BOLGE_SAYISI).map(|i| format!(r#"<path d="{}"/>"#, b.alan(i))).collect();
         format!(
-            r##"<defs>{}<clipPath id="cBody"><path d="{govde}"/><path d="{bas}"/></clipPath></defs>
+            r##"<defs>{}<clipPath id="cBody"><path d="{govde}"/><path d="{bas}"/></clipPath><clipPath id="cBoyun"><path d="M0 0H360V640H0Z{bas}" clip-rule="evenodd"/></clipPath></defs>
             <g transform="translate(0 5)" fill="#8a5a44" opacity=".1"><path d="{govde}"/><path d="{bas}"/></g>{}
-            <g clip-path="url(#cBody)">{}<g fill="none" stroke="#b07a60" stroke-width="1.2" stroke-dasharray="3 3" opacity=".55">{kenarlar}</g></g>
-            <g fill="none" stroke="#c98a6e" stroke-width="2.4"><path d="{govde}"/><path d="{bas}"/></g>"##,
+            <g clip-path="url(#cBody)">{}<g fill="none" stroke="#b07a60" stroke-width="1" stroke-dasharray="1.5 3.5" stroke-linecap="round" opacity=".5">{kenarlar}</g></g>
+            <g fill="none" stroke="#c98a6e" stroke-width="2.4"><path d="{govde}" clip-path="url(#cBoyun)"/><path d="{bas}"/></g>"##,
             b.defs,
             b.golgesiz(),
             b.organ
