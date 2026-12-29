@@ -14,13 +14,18 @@ function Ekran($ad) {
     $r = [Drawing.Bitmap]::new($b.Width, $b.Height)
     [Drawing.Graphics]::FromImage($r).CopyFromScreen(0, 0, 0, 0, $b.Size)
     $r.Save("$PWD\$yer\$ad.png")
+    # Küçük bir kopyası çalışmanın kaydına da yazılır: base64 -d ile resme dönüşür
+    $k = [Drawing.Bitmap]::new($r, 640, [int](640 * $b.Height / $b.Width))
+    $a = [IO.MemoryStream]::new()
+    $k.Save($a, [Drawing.Imaging.ImageFormat]::Jpeg)
+    "EKRAN $ad $([Convert]::ToBase64String($a.ToArray()))" | Out-Host
 }
 $sert = New-SelfSignedCertificate -Type Custom -Subject $m.Package.Identity.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-Export-Certificate $sert -FilePath $env:TEMP\d.cer | Out-Null
+Export-Certificate -Cert $sert -FilePath $env:TEMP\d.cer | Out-Null
 Import-Certificate $env:TEMP\d.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 
 function Dene($msix, $ad) {
-    & $sdk\signtool.exe sign /fd SHA256 /sha1 $sert.Thumbprint $msix
+    & $sdk\signtool.exe sign /fd SHA256 /sha1 $sert.Thumbprint $msix | Out-Host
     if ($LASTEXITCODE) { throw 'İmzalanamadı' }
     Add-AppxPackage $msix
     $p = Get-AppxPackage $m.Package.Identity.Name
@@ -28,9 +33,9 @@ function Dene($msix, $ad) {
     Start-Sleep 20
     Ekran $ad
     $s = Get-Process CebimdekiBiyoloji -ErrorAction Ignore
-    "$ad : çalışıyor=$([bool]$s) pencere='$($s.MainWindowTitle)'" | Tee-Object -Append $yer\sonuc.txt
+    "$ad : çalışıyor=$([bool]$s) pencere='$($s.MainWindowTitle)'" | Tee-Object -Append $yer\sonuc.txt | Out-Host
     $kayit = Get-ChildItem -Recurse "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)" -Filter kayit.json -ErrorAction Ignore
-    "$ad : kayıt=$($kayit.FullName)" | Tee-Object -Append $yer\sonuc.txt
+    "$ad : kayıt=$($kayit.FullName)" | Tee-Object -Append $yer\sonuc.txt | Out-Host
     if ($s) { $s | Stop-Process -Force }
     Remove-AppxPackage $p.PackageFullName
     return [bool]$s
