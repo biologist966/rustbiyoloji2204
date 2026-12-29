@@ -95,7 +95,7 @@ pub struct Uygulama {
     ses_acik: bool,
     son: Option<Son>,
     pub gunluk: Option<Gunluk>,
-    acik_tema: HashSet<(u8, &'static str)>,
+    acik_unite: HashSet<(u8, &'static str)>,
     pub hesap: HesapEkrani,
     pub guncel: Denetim,
     pub sifirla_onay: bool,
@@ -127,7 +127,7 @@ impl Uygulama {
             ses_acik: false,
             son: None,
             gunluk: None,
-            acik_tema: HashSet::new(),
+            acik_unite: HashSet::new(),
             hesap: HesapEkrani::default(),
             guncel: Denetim::default(),
             sifirla_onay: false,
@@ -279,7 +279,7 @@ impl Uygulama {
             }
 
             baslik(ui, "Konular", "hiçbiri seçilmezse hepsinden sorulur");
-            konular(ui, c, &sorular, a, &mut self.acik_tema);
+            konular(ui, c, &sorular, a, &mut self.acik_unite);
 
             baslik(ui, "Zorluk", "");
             let zor: Vec<Option<Zorluk>> = Zorluk::HEPSI.into_iter().map(Some).chain([None]).collect();
@@ -936,7 +936,7 @@ fn sayi_kutusu(ui: &mut Ui, t: &str) {
 }
 
 fn konular(ui: &mut Ui, c: &mut Cizim, sorular: &[&'static Soru], a: &mut Ayar, acik: &mut HashSet<(u8, &'static str)>) {
-    let gruplar = tema_gruplari(sorular, &a.sinif);
+    let gruplar = unite_gruplari(sorular, &a.sinif);
     let tum: usize = gruplar.iter().flat_map(|g| &g.konular).map(|k| k.1.len()).sum();
     let sutunlar = sutun_sayisi(ui, 140.0);
     izgara(ui, sutunlar, &[()], |ui, _| {
@@ -958,13 +958,13 @@ fn konular(ui: &mut Ui, c: &mut Cizim, sorular: &[&'static Soru], a: &mut Ayar, 
     for g in &gruplar {
         let adlar: Vec<&str> = g.konular.iter().map(|k| k.0).collect();
         let secili = adlar.iter().filter(|k| a.konu.iter().any(|x| x == *k)).count();
-        let anahtar = (g.sinif, g.tema);
+        let anahtar = (g.sinif, g.unite);
         let acildi = acik.contains(&anahtar);
         let satir = ui.available_rect_before_wrap();
         let mut sol = ui.new_child(UiBuilder::new().id_salt(anahtar).max_rect(satir.with_max_x(satir.right() - 64.0)));
         {
             let ui = &mut sol;
-                let ad = if a.sinif.len() > 1 { format!("{}. sınıf · {}", g.sinif, g.tema) } else { g.tema.to_string() };
+                let ad = if a.sinif.len() > 1 { format!("{}. sınıf · {}", g.sinif, g.unite) } else { g.unite.to_string() };
                 let n: usize = g.konular.iter().map(|k| k.1.len()).sum();
                 let kac = if secili > 0 && secili < adlar.len() { format!("{secili}/{} konu seçili", adlar.len()) } else { format!("{} konu", adlar.len()) };
                 let alt = format!("{n} soru · {kac} · {}", if secili == adlar.len() { "seçimi bırak" } else { "hepsini seç" });
@@ -978,7 +978,7 @@ fn konular(ui: &mut Ui, c: &mut Cizim, sorular: &[&'static Soru], a: &mut Ayar, 
             let (r, _) = ui.allocate_exact_size(vec2(satir.width(), boy), Sense::hover());
             let r = r.with_min_x(r.right() - 56.0);
             let d = ui.interact(r, ui.scope_id().with(anahtar), Sense::click());
-            d.widget_info(|| WidgetInfo::selected(accesskit::Role::Button, true, acildi, format!("{}: konuları {}", g.tema, if acildi { "gizle" } else { "göster" })));
+            d.widget_info(|| WidgetInfo::selected(accesskit::Role::Button, true, acildi, format!("{}: konuları {}", g.unite, if acildi { "gizle" } else { "göster" })));
             let k = r.with_max_y(r.bottom() - 2.0);
             golgeli(ui.painter(), k, 16, ZEMIN2, CIZGI, 2.0);
             if d.has_focus() {

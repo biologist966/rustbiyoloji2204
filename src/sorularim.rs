@@ -100,7 +100,7 @@ fn soruyu_hazirla(t: &Soru, duzenlenen: Option<&str>, butun: &[&'static Soru]) -
     if butun.iter().any(|x| kucuk(&x.soru) == kucuk(&q.soru) && !kendisi(&x.id)) {
         return Err("Bu soru zaten var.".into());
     }
-    q.tema = tema_bul(q.sinif, &q.konu);
+    (q.tema, q.unite) = tema_unite_bul(q.sinif, &q.konu);
     q.id = duzenlenen.map_or_else(|| format!("os-{:x}", SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis())), String::from);
     Ok(q)
 }
@@ -207,6 +207,10 @@ impl KendiSorular {
     /// Değişikliği oyuna bildirir.
     pub fn yenile(&mut self) {
         self.secili.retain(|id| self.sorular.iter().any(|q| q.id == *id));
+        // 0.5.0 ve öncesinde kaydedilen sorularda ünite yok
+        for q in self.sorular.iter_mut().filter(|q| q.unite.is_empty()) {
+            q.unite = tema_unite_bul(q.sinif, &q.konu).1;
+        }
         ek_sorulari_kur(&self.sorular, !self.yz_kapali);
     }
 }
@@ -232,8 +236,8 @@ pub fn oda_sorulari(ui: &mut Ui, c: &mut Cizim, k: &mut KendiSorular, a: &Ayar) 
         }
     });
     ScrollArea::vertical().id_salt("oda-sorulari").max_height(420.0).min_scrolled_height(420.0).show(ui, |ui| {
-        for g in tema_gruplari(&gorunen, &SINIFLAR) {
-            yazi(ui, format!("{}. sınıf · {}", g.sinif, g.tema), el(19.0), VURGU);
+        for g in unite_gruplari(&gorunen, &SINIFLAR) {
+            yazi(ui, format!("{}. sınıf · {}", g.sinif, g.unite), el(19.0), VURGU);
             for q in g.konular.iter().flat_map(|k| &k.1) {
                 let isaretli = k.secili.contains(&q.id);
                 let nereden = match q.koken {
@@ -421,18 +425,18 @@ impl Uygulama {
                     secim.extend(l);
                 }
             };
-            for g in tema_gruplari(&uygun, &[s.hv_sinif]) {
+            for g in unite_gruplari(&uygun, &[s.hv_sinif]) {
                 let hepsi: Vec<&'static Soru> = g.konular.iter().flat_map(|k| k.1.iter().copied()).collect();
-                let acik = s.hv_acik.contains(g.tema);
-                if acilir(ui, c, g.tema, &format!("{} soru", hepsi.len()), acik) {
-                    if acik { s.hv_acik.remove(g.tema) } else { s.hv_acik.insert(g.tema) };
+                let acik = s.hv_acik.contains(g.unite);
+                if acilir(ui, c, g.unite, &format!("{} soru", hepsi.len()), acik) {
+                    if acik { s.hv_acik.remove(g.unite) } else { s.hv_acik.insert(g.unite) };
                 }
                 if !acik {
                     continue;
                 }
                 let l = secilebilir(&hepsi);
                 let secili = !l.is_empty() && l.iter().all(|x| s.hv_secim.contains(x));
-                if Dugme::arac(if secili { "Bu temanın seçimini bırak" } else { "Bu temanın hepsini seç" }).boy(16.0, 38.0).goster(ui, c).clicked() {
+                if Dugme::arac(if secili { "Bu ünitenin seçimini bırak" } else { "Bu ünitenin hepsini seç" }).boy(16.0, 38.0).goster(ui, c).clicked() {
                     degistir(&mut s.hv_secim, &l);
                 }
                 for (konu, sorular) in &g.konular {
@@ -695,7 +699,7 @@ mod testler {
         t.secenekler[3] = "c".into();
         let q = soruyu_hazirla(&t, None, &butun()).unwrap();
         assert_eq!((q.soru.as_str(), q.dogru), ("Hücre zarı ne yapar?", 0));
-        assert!(q.id.starts_with("os-") && !q.tema.is_empty());
+        assert!(q.id.starts_with("os-") && !q.unite.is_empty());
         let q = q.kalici();
         assert!(soruyu_hazirla(&t, None, &[q]).unwrap_err().contains("zaten var"));
         assert_eq!(soruyu_hazirla(&t, Some(&q.id), &[q]).unwrap().id, q.id, "düzenlenen soru kendisiyle çakışmaz");

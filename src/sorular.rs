@@ -56,6 +56,9 @@ pub struct Soru {
     pub zorluk: Zorluk,
     pub bolge: String,
     pub tema: String,
+    /// Ders kitabının tema içindeki ana başlığı. Oyunda konular buna göre gruplanır.
+    #[serde(default)]
+    pub unite: String,
     pub konu: String,
     pub soru: String,
     pub secenekler: [String; 4],
@@ -109,18 +112,18 @@ pub fn butun() -> Vec<&'static Soru> {
     havuz().iter().chain(ek.0.iter().copied().filter(kullanilir)).collect()
 }
 
-pub struct TemaGrubu {
+pub struct UniteGrubu {
     pub sinif: u8,
-    pub tema: &'static str,
+    pub unite: &'static str,
     /// Konu adı ve soruları, havuzda ilk geçtiği sırada.
     pub konular: Vec<(&'static str, Vec<&'static Soru>)>,
 }
 
-/// Seçilen sınıfların konularını ders kitabındaki temalara göre gruplar.
-pub fn tema_gruplari(sorular: &[&'static Soru], siniflar: &[u8]) -> Vec<TemaGrubu> {
+/// Seçilen sınıfların konularını ünitelere göre gruplar.
+pub fn unite_gruplari(sorular: &[&'static Soru], siniflar: &[u8]) -> Vec<UniteGrubu> {
     let mut gruplar: BTreeMap<(u8, &'static str), Vec<_>> = BTreeMap::new();
     for q in sorular.iter().copied().filter(|q| siniflar.contains(&q.sinif)) {
-        let konular: &mut Vec<(&str, Vec<_>)> = gruplar.entry((q.sinif, q.tema.as_str())).or_default();
+        let konular: &mut Vec<(&str, Vec<_>)> = gruplar.entry((q.sinif, q.unite.as_str())).or_default();
         match konular.iter_mut().find(|(k, _)| *k == q.konu) {
             Some((_, l)) => l.push(q),
             None => konular.push((&q.konu, vec![q])),
@@ -128,7 +131,7 @@ pub fn tema_gruplari(sorular: &[&'static Soru], siniflar: &[u8]) -> Vec<TemaGrub
     }
     gruplar
         .into_iter()
-        .map(|((sinif, tema), konular)| TemaGrubu { sinif, tema, konular })
+        .map(|((sinif, unite), konular)| UniteGrubu { sinif, unite, konular })
         .collect()
 }
 
@@ -141,23 +144,23 @@ pub fn kucuk(t: &str) -> String {
     }).collect()
 }
 
-/// Kullanıcının yazdığı konunun ders kitabındaki teması: aynı adlı konu, yoksa ortak kökü en çok olan.
-pub fn tema_bul(sinif: u8, konu: &str) -> String {
+/// Kullanıcının yazdığı konunun ders kitabındaki teması ve ünitesi: aynı adlı konu, yoksa ortak kökü en çok olan.
+pub fn tema_unite_bul(sinif: u8, konu: &str) -> (String, String) {
     let kokler = |t: &str| -> HashSet<String> {
         kucuk(t).split(|c: char| !c.is_alphabetic()).filter(|w| w.chars().count() >= 4).map(|w| w.chars().take(5).collect()).collect()
     };
     let k = kokler(konu);
-    let mut en = (0, "Diğer konular");
+    let mut en = (0, "Diğer konular", "Diğer konular");
     for q in havuz().iter().filter(|q| q.sinif == sinif) {
         if q.konu == konu {
-            return q.tema.clone();
+            return (q.tema.clone(), q.unite.clone());
         }
         let ortak = kokler(&q.konu).intersection(&k).count();
         if ortak > en.0 {
-            en = (ortak, &q.tema);
+            en = (ortak, &q.tema, &q.unite);
         }
     }
-    en.1.into()
+    (en.1.into(), en.2.into())
 }
 
 pub const GUN_ADET: usize = 20;
@@ -198,6 +201,24 @@ mod testler {
             assert!(q.dogru < 4, "{}", q.id);
             assert_eq!(q.secenekler.iter().collect::<HashSet<_>>().len(), 4, "{}", q.id);
         }
+    }
+
+    /// Konu seçimi konu adıyla çalışır: bir konu iki üniteye bölünürse biri seçilince öbürü de seçilir.
+    #[test]
+    fn her_konu_tek_unitede() {
+        for (s, kac) in [(9, 4), (10, 5), (11, 5)] {
+            let l: Vec<_> = havuz().iter().filter(|q| q.sinif == s).collect();
+            let g = unite_gruplari(&l, &[s]);
+            assert_eq!(g.len(), kac);
+            assert_eq!(g.iter().flat_map(|g| &g.konular).map(|k| k.1.len()).sum::<usize>(), 300);
+            for (i, g) in g.iter().enumerate() {
+                assert!(g.unite.starts_with(&format!("{}. Ünite: ", i + 1)), "{}", g.unite);
+            }
+            let konular: Vec<_> = g.iter().flat_map(|g| &g.konular).map(|k| k.0).collect();
+            assert_eq!(konular.iter().collect::<HashSet<_>>().len(), konular.len());
+        }
+        assert_eq!(tema_unite_bul(9, "Enzimler").1, "2. Ünite: Temel Bileşenler");
+        assert_eq!(tema_unite_bul(9, "xyz").1, "Diğer konular");
     }
 
     /// Beklenen kimlikler HTML sürümünün kodu Node.js ile çalıştırılarak alındı.

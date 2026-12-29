@@ -2,7 +2,7 @@
 //! Sorular iki adımda hazırlanır: önce yazdırılır, sonra cevabı söylenmeden yeniden çözdürülüp denetlenir.
 
 use crate::ag::istemci;
-use crate::sorular::{Koken, Soru, Zorluk, havuz, kucuk, tema_bul};
+use crate::sorular::{Koken, Soru, Zorluk, havuz, kucuk, tema_unite_bul};
 use rand::seq::SliceRandom;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -161,12 +161,14 @@ fn taslaklar(v: &Value, i: &Istek, an: u128) -> Vec<Taslak> {
         }
         let konu = Some(temiz(&s["konu"])).filter(|k| !k.is_empty()).unwrap_or("Biyoloji".into());
         let bolge = s["bolge"].as_str().filter(|b| KUMELER.iter().any(|k| k.0 == *b)).unwrap_or("hucre");
+        let (tema, unite) = tema_unite_bul(i.sinif, &konu);
         let soru = Soru {
             id: format!("yz-{an:x}-{n}"),
             sinif: i.sinif,
             zorluk: i.zorluk,
             bolge: bolge.into(),
-            tema: tema_bul(i.sinif, &konu),
+            tema,
+            unite,
             konu,
             soru,
             secenekler,

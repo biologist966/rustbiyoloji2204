@@ -23,8 +23,8 @@ Oyunun [HTML sürümünden](https://github.com/biologist966/biyoloji2204) ayrı 
 - **Kişiye göre sorular:** tek başına oynarken zorlanılan konular arka planda daha sık sorulur (aşağıda). Öğretmen raporunun sonunda bakılması gereken kitap sayfaları yazar.
 - **Seri modu:** bota karşı, ilk yenilgiye kadar.
 - **Günün soruları:** her gün sınıf başına 20 soru. HTML sürümüyle aynı gün aynı sorular gelir.
-- **Sorular:** HTML sürümündeki 900 soru (sınıf başına 300), kitap sayfalarıyla.
-- **Ayarlar:** sınıf, tema ve konu, zorluk, süre, savunma, mutasyonlar, 2D ya da 3D vücut.
+- **Sorular:** HTML sürümündeki 900 soru (sınıf başına 300), kitap sayfalarıyla. Konular, 2026 MEB kitaplarının tema içindeki ana başlıklarından alınan 14 üniteye ayrılır (`varlik/sorular.json`, `unite` alanı; bu alan HTML sürümünde yok).
+- **Ayarlar:** sınıf, ünite ve konu, zorluk, süre, savunma, mutasyonlar, 2D ya da 3D vücut.
 - **3D vücut:** sürükleyerek çevrilen gerçek anatomi modeli; organ seçilirken parçalarına ayrılır, kemikler ve damarlar gizlenebilir. Çizemeyen cihazda oyun 2D sürer.
 - **Hafif görünüm:** eski cihazlarda kendiliğinden açılır; "Ses" kartından değiştirilir.
 - Yanlışlarım, müzik ve ses efektleri. İnternet yalnızca odalar, hesap, Gemini ve yeni sürüm denetimi için gerekir.
