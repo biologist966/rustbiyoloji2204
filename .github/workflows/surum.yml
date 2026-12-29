@@ -1,0 +1,179 @@
+# Android APK ve Windows .exe derler, GitHub'da sürüm sayfası açar.
+# Çalıştırmak: GitHub > Actions > "Sürüm oluştur" > Run workflow
+#
+# "Deneme": ön sürüm olarak yayımlanır. İndirme sitesi ve oyundaki "Güncelle" düğmesi ön sürümlere bakmaz.
+# "Site": normal sürüm olur; numarası indir/surum.json'dakinden büyükse site ve "Güncelle" ona geçer.
+#
+# İmza anahtarı Settings > Secrets and variables > Actions bölümünde durur, depoya konmaz:
+#   CB_ANAHTAR_BASE64, CB_ANAHTAR_SIFRESI, CB_ANAHTAR_ADI
+name: Sürüm oluştur
+
+on:
+  workflow_dispatch:
+    inputs:
+      nereye:
+        description: "Kimler indirecek?"
+        type: choice
+        options:
+          - "Deneme (site değişmez)"
+          - "Site (herkes bu sürümü indirir)"
+      surum:
+        description: "Sürüm numarası, ör. 0.5.1 (boş: koddaki numara)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency: surum
+
+jobs:
+  hazirlik:
+    name: Denetim
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      surum: ${{ steps.karar.outputs.surum }}
+      etiket: ${{ steps.karar.outputs.etiket }}
+      deneme: ${{ steps.karar.outputs.deneme }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: karar
+        env:
+          NEREYE: ${{ inputs.nereye }}
+          ISTENEN: ${{ inputs.surum }}
+          ANAHTAR: ${{ secrets.CB_ANAHTAR_BASE64 != '' && secrets.CB_ANAHTAR_SIFRESI != '' && secrets.CB_ANAHTAR_ADI != '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dur() { echo "::error::$1"; exit 1; }
+          surum=${ISTENEN:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}
+          surum=${surum#v}
+          [[ $surum =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || dur "Sürüm numarası 0.5.1 gibi olmalı: $surum"
+          if [[ $NEREYE == Site* ]]; then
+            deneme=
+            etiket=v$surum
+            [ "$GITHUB_REF" = refs/heads/main ] || dur "Site sürümü yalnızca main dalından çıkarılır."
+            [ "$ANAHTAR" = true ] || dur "İmza anahtarı eklenmemiş. Settings > Secrets and variables > Actions bölümüne CB_ANAHTAR_BASE64, CB_ANAHTAR_SIFRESI ve CB_ANAHTAR_ADI eklenmeli."
+            sitede=$(sed -n 's/.*"surum":"\([^"]*\)".*/\1/p' indir/surum.json)
+            [ "$surum" != "$sitede" ] && [ "$(printf '%s\n' "$sitede" "$surum" | sort -V | tail -1)" = "$surum" ] || dur "Sitedeki sürüm $sitede; yenisi daha büyük olmalı."
+            ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$etiket" > /dev/null 2>&1 || dur "$etiket daha önce çıkarılmış. Daha büyük bir numara yaz."
+          else
+            deneme=1
+            etiket=v$surum-deneme.$GITHUB_RUN_NUMBER
+          fi
+          printf 'surum=%s\netiket=%s\ndeneme=%s\n' "$surum" "$etiket" "$deneme" | tee -a "$GITHUB_OUTPUT"
+
+  testler:
+    name: Testler
+    needs: hazirlik
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev
+      - run: cargo test
+
+  android:
+    name: Android (.apk)
+    needs: hazirlik
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SURUM: ${{ needs.hazirlik.outputs.surum }}
+      CB_DENEME: ${{ needs.hazirlik.outputs.deneme }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sürüm numarasını yaz
+        run: sed -i "0,/^version = .*/s//version = \"$SURUM\"/" Cargo.toml
+      - name: İmza anahtarını hazırla
+        env:
+          ANAHTAR_BASE64: ${{ secrets.CB_ANAHTAR_BASE64 }}
+        run: |
+          dosya=$RUNNER_TEMP/anahtar.jks
+          if [ -n "$ANAHTAR_BASE64" ]; then
+            echo "$ANAHTAR_BASE64" | base64 -di > "$dosya"
+          else
+            # Yalnızca denemede: her seferinde başka bir geçici anahtar
+            "$JAVA_HOME_17_X64/bin/keytool" -genkeypair -keystore "$dosya" -storepass gecici-anahtar -alias gecici \
+              -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Deneme"
+          fi
+          echo "CB_ANAHTAR_DOSYASI=$dosya" >> "$GITHUB_ENV"
+      - name: Derle
+        env:
+          CB_ANAHTAR_SIFRESI: ${{ secrets.CB_ANAHTAR_BASE64 != '' && secrets.CB_ANAHTAR_SIFRESI || 'gecici-anahtar' }}
+          CB_ANAHTAR_ADI: ${{ secrets.CB_ANAHTAR_BASE64 != '' && secrets.CB_ANAHTAR_ADI || 'gecici' }}
+        run: |
+          export JAVA_HOME=$JAVA_HOME_17_X64 ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865
+          [ -d "$ANDROID_NDK_HOME" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" > /dev/null
+          android/derle.sh
+          rm -f "$CB_ANAHTAR_DOSYASI"
+          mkdir cikti
+          cp android/app/build/outputs/apk/release/app-release.apk "cikti/CebimdekiBiyoloji${CB_DENEME:+-deneme}.apk"
+      - name: Yayımlanan sürümle aynı anahtar mı?
+        if: needs.hazirlik.outputs.deneme == ''
+        run: |
+          # Başka anahtarla imzalanan APK telefonlardaki oyunun üstüne kurulmaz
+          imza() { "$(ls -d "$ANDROID_HOME"/build-tools/36.* | sort -V | tail -1)/apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p'; }
+          yeni=$(imza cikti/CebimdekiBiyoloji.apk)
+          [ -n "$yeni" ] && [ "$yeni" = "$(imza indir/CebimdekiBiyoloji.apk)" ] || { echo "::error::İmza anahtarı yayımlanan APK'nınkiyle aynı değil. CB_ANAHTAR_BASE64 yanlış dosyadan alınmış olabilir."; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: cikti/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows (.exe)
+    needs: hazirlik
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SURUM: ${{ needs.hazirlik.outputs.surum }}
+      CB_DENEME: ${{ needs.hazirlik.outputs.deneme }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Derle
+        run: |
+          sed -i "0,/^version = .*/s//version = \"$SURUM\"/" Cargo.toml
+          sudo apt-get update -q && sudo apt-get install -yq mingw-w64
+          rustup target add x86_64-pc-windows-gnu
+          cargo build --release --target x86_64-pc-windows-gnu
+          mkdir cikti
+          cp target/x86_64-pc-windows-gnu/release/cebimdeki-biyoloji.exe "cikti/CebimdekiBiyoloji${CB_DENEME:+-deneme}.exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: cikti/*
+          if-no-files-found: error
+
+  surum:
+    name: Sürüm sayfası
+    needs: [hazirlik, testler, android, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dosyalar
+          merge-multiple: true
+      - name: Yayımla
+        env:
+          SURUM: ${{ needs.hazirlik.outputs.surum }}
+          ETIKET: ${{ needs.hazirlik.outputs.etiket }}
+          CB_DENEME: ${{ needs.hazirlik.outputs.deneme }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$CB_DENEME" ]; then
+            ad="Cebimdeki Biyoloji $SURUM (deneme $GITHUB_RUN_NUMBER)" tur=(--prerelease --latest=false)
+            ek="Deneme sürümüdür; indirme sitesi değişmez. Telefona \"Cebimdeki Biyoloji Deneme\" adıyla ayrı bir uygulama olarak kurulur. \"Uygulama yüklenmedi\" yazarsa önce eski denemeyi kaldırın."
+          else
+            ad="Cebimdeki Biyoloji $SURUM" tur=(--latest)
+            ek="Android'de eski sürümün üstüne kurulur."
+          fi
+          gh release create "$ETIKET" dosyalar/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$ad" "${tur[@]}" --notes "$ek
+
+          **Android:** \`.apk\` dosyasını telefona indirip açın (bilinmeyen kaynaklara izin vermeniz gerekebilir).
+
+          **Windows:** \`.exe\` dosyasını indirip açın, kurulum gerekmez. Windows uyarırsa: Ek bilgi → Yine de çalıştır."
+          echo "Hazır: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$ETIKET" >> "$GITHUB_STEP_SUMMARY"

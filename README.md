@@ -56,6 +56,10 @@ android/derle.sh
 
 APK `android/app/build/outputs/apk/release/` içinde oluşur. İmzalamak için `CB_ANAHTAR_DOSYASI`, `CB_ANAHTAR_SIFRESI` ve `CB_ANAHTAR_ADI` ortam değişkenleri verilir. Anahtar depoya konmaz. Yeni sürümün eskisinin üstüne kurulabilmesi için hep aynı anahtar kullanılır ve `Cargo.toml` içindeki sürüm artırılır.
 
+## Yeni sürüm çıkarmak
+
+GitHub'da **Actions → Sürüm oluştur → Run workflow**. "Deneme" seçilirse ön sürüm çıkar, indirme sitesi değişmez. "Site" seçilirse herkes yeni sürümü indirir; bunun için numara sitedekinden büyük olmalı ve imza anahtarı depo ayarlarına (Settings → Secrets and variables → Actions) `CB_ANAHTAR_BASE64`, `CB_ANAHTAR_SIFRESI` ve `CB_ANAHTAR_ADI` adlarıyla eklenmiş olmalı.
+
 ## Bilgisayarda çalıştırmak
 
 1. [rustup.rs](https://rustup.rs) adresinden Rust'ı kurun.
