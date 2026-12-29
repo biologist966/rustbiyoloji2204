@@ -4,6 +4,7 @@ use crate::ag::Is;
 use crate::arac::*;
 use crate::cizim::Cizim;
 use crate::gemini::{self, Denetim, Istek, KUMELER, Taslak};
+use crate::guncel::MAGAZA;
 use crate::kayit::KendiSorular;
 use crate::oyun::Ayar;
 use crate::sorular::*;
@@ -215,7 +216,7 @@ impl KendiSorular {
 pub fn oda_sorulari(ui: &mut Ui, c: &mut Cizim, k: &mut KendiSorular, a: &Ayar) {
     baslik(ui, "Sorulacak sorular", "yalnızca senin seçtiğin sorular sorulur");
     if k.sorular.is_empty() {
-        yazi(ui, "Henüz kendi sorun yok. “Havuzdan soru çek” ile hazır sorulardan seç, “Soru ekle” ile kendin yaz ya da “Yapay zekâ ile soru” ile Gemini'ye yazdır.", el(17.0), SOLUK);
+        yazi(ui, if MAGAZA { "Henüz kendi sorun yok. “Havuzdan soru çek” ile hazır sorulardan seç ya da “Soru ekle” ile kendin yaz." } else { "Henüz kendi sorun yok. “Havuzdan soru çek” ile hazır sorulardan seç, “Soru ekle” ile kendin yaz ya da “Yapay zekâ ile soru” ile Gemini'ye yazdır." }, el(17.0), SOLUK);
         return;
     }
     let gorunen: Vec<&'static Soru> = ek_sorular().into_iter().filter(|q| a.uygun(q)).collect();

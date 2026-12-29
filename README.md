@@ -61,6 +61,12 @@ cargo build --release --target x86_64-pc-windows-gnu
 
 `.exe` tek dosyadır; sorular, çizimler ve yazı tipleri içindedir. İmzasız olduğu için Windows ilk açılışta uyarabilir: **Ek bilgi → Yine de çalıştır**.
 
+## Microsoft Store
+
+Mağaza sürümü `magaza` özelliğiyle derlenir. Farkları: "Güncelle" düğmesi yoktur (mağazadaki oyunlar yalnızca mağazadan güncellenebilir), Gemini ile soru yazdırma yoktur (Google bunu 18 yaşından küçüklerin kullanabileceği uygulamalarda istemez), ana ekranda gizlilik ve sorun bildirme düğmeleri vardır.
+
+Paketi (MSIX) üretmek için GitHub'da **Actions → Mağaza paketi → Run workflow** seçilir ve Partner Center'daki **Product identity** sayfasından üç değer yazılır; paket çalışmanın **Artifacts** bölümünden indirilir. Windows'ta `windows/paketle.ps1` de aynı işi yapar. Paket imzasızdır, onaydan sonra mağaza imzalar. Sürümün ilk sayısı mağazada bir fazladır (0.4.1 → 1.4.1.0), çünkü mağaza 0 ile başlayan sürüm kabul etmez.
+
 ## Klavye
 
 1-4 cevaplar, Enter devam eder, Esc menüyü açar.
@@ -88,6 +94,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 | `src/kayit.rs` | Ayar ve rekorların saklanması |
 | `src/telefon.rs` | Android'e özgü işler: çentik, geri hareketi, titreşim, yazma penceresi |
 | `android/` | Android projesi ve derleme betiği |
+| `windows/` | Microsoft Store paketi |
 | `varlik/` | Sorular, vücut çizimi, yazı tipleri, simge |
 
 Soruları değiştirmek için `varlik/sorular.json` dosyasını düzenleyip yeniden derleyin. İlk seçenek doğru cevaptır; oyun sırayı karıştırır.

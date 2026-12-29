@@ -7,6 +7,10 @@ description = "Cebimdeki Biyoloji: lise biyoloji bilgi yarışması oyunu (Rust 
 [lib]
 name = "cebimdeki"
 
+[features]
+# Microsoft Store sürümü: "Güncelle" düğmesi ve Gemini yok, gizlilik bağlantısı var (bkz. windows/paketle.ps1)
+magaza = []
+
 [dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts"] }
 serde = { version = "1", features = ["derive"] }

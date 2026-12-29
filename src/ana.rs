@@ -3,7 +3,7 @@
 use crate::arac::*;
 use crate::beden::Rol;
 use crate::cizim::Resim;
-use crate::guncel::SURUM;
+use crate::guncel::{BILDIR, GIZLILIK, MAGAZA, SURUM};
 use crate::lobi::Cevrimici;
 use crate::uygulama::{Ekran, Kart, Uygulama};
 use eframe::egui::*;
@@ -169,6 +169,9 @@ impl Uygulama {
                 ("Havuzdan soru çek", "Ders kitabı sorularından seç", Ekran::Havuz),
                 ("Yapay zekâ ile soru üret", "Gemini anahtarı gerekir", Ekran::YapayZeka),
             ] {
+                if MAGAZA && e == Ekran::YapayZeka {
+                    continue;
+                }
                 if Dugme::ikinci(t).alt(alt).goster(ui, c).clicked() {
                     arac = Some(e);
                 }
@@ -178,6 +181,15 @@ impl Uygulama {
             }
         });
         yazi_orta(ui, format!("9, 10 ve 11. sınıf biyoloji · sürüm {SURUM}"), el(16.0), SOLUK);
+        if MAGAZA {
+            ui.columns_const(|[a, b]| {
+                for (ui, t, adres) in [(a, "Gizlilik ve kurallar", GIZLILIK), (b, "Sorun bildir", BILDIR)] {
+                    if Dugme::arac(t).boy(17.0, 44.0).goster(ui, c).clicked() {
+                        baglanti_ac(ui.ctx(), adres);
+                    }
+                }
+            });
+        }
         if don {
             self.oyuna_don(&ui.ctx().clone());
         }
