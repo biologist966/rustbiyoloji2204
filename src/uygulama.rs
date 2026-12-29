@@ -4,7 +4,7 @@ use crate::arac::*;
 use crate::beden::*;
 use crate::cizim::{Cizim, Resim};
 use crate::coklu::Coklu;
-use crate::guncel::Denetim;
+use crate::guncel::{Denetim, MAGAZA};
 use crate::hesap::HesapEkrani;
 use crate::kayit::*;
 use crate::lobi::Cevrimici;
@@ -364,7 +364,8 @@ impl Uygulama {
             // Arkadaşla oynarken soru araçları gösterilmez
             if !self.cev.arkadas {
                 ui.spacing_mut().item_spacing = vec2(12.0, 10.0);
-                izgara(ui, 2, &[("Soru ekle", Ekran::SoruEkle), ("Havuzdan soru çek", Ekran::Havuz), ("Yapay zekâ ile soru", Ekran::YapayZeka)], |ui, &(t, e)| {
+                let araclar = [("Soru ekle", Ekran::SoruEkle), ("Havuzdan soru çek", Ekran::Havuz), ("Yapay zekâ ile soru", Ekran::YapayZeka)];
+                izgara(ui, 2, &araclar[..if MAGAZA { 2 } else { 3 }], |ui, &(t, e)| {
                     if Dugme::arac(t).goster(ui, c).clicked() {
                         arac = Some(e);
                     }
@@ -377,7 +378,7 @@ impl Uygulama {
             return self.sorulara_git(e, true);
         }
         if baslat && ogretmen && self.kayit.kendi.secili.is_empty() {
-            self.kart = Some(Kart::Uyari("Soru seçilmedi", "Oda kurmadan önce “Sorulacak sorular” bölümünden oyunda sorulacak soruları işaretle. Kendi sorun yoksa “Havuzdan soru çek” ile ders kitabı sorularından seçebilir, “Soru ekle” ile yazabilir ya da “Yapay zekâ ile soru” ile Gemini'ye yazdırabilirsin."));
+            self.kart = Some(Kart::Uyari("Soru seçilmedi", if MAGAZA { "Oda kurmadan önce “Sorulacak sorular” bölümünden oyunda sorulacak soruları işaretle. Kendi sorun yoksa “Havuzdan soru çek” ile ders kitabı sorularından seçebilir ya da “Soru ekle” ile yazabilirsin." } else { "Oda kurmadan önce “Sorulacak sorular” bölümünden oyunda sorulacak soruları işaretle. Kendi sorun yoksa “Havuzdan soru çek” ile ders kitabı sorularından seçebilir, “Soru ekle” ile yazabilir ya da “Yapay zekâ ile soru” ile Gemini'ye yazdırabilirsin." }));
         } else if baslat && kur {
             self.kayit.yaz();
             if ogretmen && self.kayit.ayar.oda > 1 {

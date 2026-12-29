@@ -1,0 +1,39 @@
+# Microsoft Store paketini (MSIX) üretir ve bir Windows bilgisayarda kurulup açıldığını dener.
+# Hiçbir şey yayımlamaz: paket, çalışmanın sayfasındaki "Artifacts" bölümünden indirilip Partner Center'a elle yüklenir.
+name: Mağaza paketi
+on:
+  workflow_dispatch:
+    inputs:
+      ad: { description: "Package/Identity/Name", required: true }
+      yayinci: { description: "Package/Identity/Publisher (CN=...)", required: true }
+      yayinci_adi: { description: "PublisherDisplayName", required: true }
+  pull_request:
+    paths: ["windows/**", "src/**", "Cargo.*", ".github/workflows/magaza.yml"]
+permissions:
+  contents: read
+jobs:
+  paket:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      # Kimlik verilmezse yalnızca denemek içindir; mağaza bu paketi kabul etmez
+      AD: ${{ inputs.ad || 'Deneme.CebimdekiBiyoloji' }}
+      YAYINCI: ${{ inputs.yayinci || 'CN=Deneme' }}
+      YAYINCI_ADI: ${{ inputs.yayinci_adi || 'Deneme' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Paketle
+        shell: pwsh
+        run: ./windows/paketle.ps1 -Ad $env:AD -Yayinci $env:YAYINCI -YayinciAdi $env:YAYINCI_ADI
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CebimdekiBiyoloji-msix
+          path: target/magaza/*.msix
+      - name: Kur ve aç
+        shell: pwsh
+        run: ./windows/dene.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deneme
+          path: target/magaza/deneme/*

@@ -9,6 +9,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
+/// Microsoft Store sürümü. Mağaza kuralı 10.2.5: oyun yalnızca mağazadan güncellenir. Gemini koşulları,
+/// 18 yaşından küçüklerin kullanabileceği uygulamalarda Gemini'ye izin vermediği için o ekran da yoktur.
+pub const MAGAZA: bool = cfg!(feature = "magaza");
+pub const GIZLILIK: &str = "https://biologist966.github.io/rustbiyoloji2204/gizlilik.html";
+pub const BILDIR: &str = "https://github.com/biologist966/rustbiyoloji2204/issues";
 const DEPO: &str = "https://github.com/biologist966/rustbiyoloji2204/";
 const SON: &str = "https://api.github.com/repos/biologist966/rustbiyoloji2204/releases/latest";
 /// Releases'ta yayımlanmamış sürümler deponun indir/ klasöründedir; `android/indir.sh` yazar.
@@ -103,6 +108,9 @@ impl Uygulama {
     }
 
     pub fn guncelle_dugmesi(&mut self, ui: &mut Ui) {
+        if MAGAZA {
+            return;
+        }
         let Some(s) = self.yeni_surum(&ui.ctx().clone()) else { return };
         if arac::Dugme::kip("Güncelle", simge::YENILE, 0x7a4bc2, 0xffffff).alt(&format!("Yeni sürüm var: {}", s.no)).renkler(0xece2fb, 0xc3a9ea).goster(ui, &mut self.cizim).clicked() {
             self.kart = Some(Kart::Guncelle);
