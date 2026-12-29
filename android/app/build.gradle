@@ -16,6 +16,12 @@ android {
         targetSdk 36
         versionCode surum[1].toInteger() * 10000 + surum[2].toInteger() * 100 + surum[3].toInteger()
         versionName "${surum[1]}.${surum[2]}.${surum[3]}"
+        manifestPlaceholders = [ad: '@string/app_name']
+        // CB_DENEME=1: yayımlanan sürümün üstüne kurulmaz, telefonda yanında durur
+        if (System.getenv('CB_DENEME')) {
+            applicationIdSuffix '.deneme'
+            manifestPlaceholders = [ad: 'Cebimdeki Biyoloji Deneme']
+        }
     }
 
     // İmza bilgileri ortam değişkenlerinden gelir; anahtar asla depoya konmaz

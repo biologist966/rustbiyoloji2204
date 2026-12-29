@@ -213,6 +213,7 @@ impl Uygulama {
         if sifirla {
             if self.sifirla_onay {
                 self.kayit.rekor = Rekorlar::default();
+                self.kayit.ogrenme = Default::default();
                 self.kayit.yaz();
             }
             self.sifirla_onay = !self.sifirla_onay;

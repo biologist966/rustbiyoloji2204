@@ -4,6 +4,7 @@ use crate::arac::*;
 use crate::beden::Rol;
 use crate::cizim::Cizim;
 use crate::kayit::{bugun, tarih_uzun};
+use crate::ogrenme::{Oneri, oneriler};
 use crate::oyun::Durum;
 use crate::sorular::Soru;
 use eframe::egui::*;
@@ -36,6 +37,8 @@ pub struct Rapor {
     konular: Vec<Konu>,
     /// En çok yanlış yapılan altı soru.
     zorlar: Vec<Zor>,
+    /// Yanlış yapılan konular ve kitaptaki sayfaları.
+    oneriler: Vec<Oneri>,
 }
 
 fn oran(dogru: usize, toplam: usize) -> f32 {
@@ -75,12 +78,14 @@ impl Rapor {
         // Konu ve sorularda bilgisayarın cevapları sayılmaz
         let mut konular: Vec<Konu> = vec![];
         let mut zorlar = vec![];
+        let mut cevaplar = vec![];
         for k in &d.kayit {
             let l: Vec<_> = k.cevaplar.iter().filter(|c| c.1).collect();
             if l.is_empty() {
                 continue;
             }
             let dogru = l.iter().filter(|c| c.0.gecerli()).count();
+            cevaplar.extend(l.iter().map(|c| (k.soru, c.0.gecerli())));
             match konular.iter_mut().find(|x| x.ad == k.soru.konu) {
                 Some(x) => (x.toplam, x.dogru) = (x.toplam + l.len(), x.dogru + dogru),
                 None => konular.push(Konu { ad: &k.soru.konu, toplam: l.len(), dogru }),
@@ -92,7 +97,7 @@ impl Rapor {
         konular.sort_by(|a, b| oran(a.dogru, a.toplam).total_cmp(&oran(b.dogru, b.toplam)));
         zorlar.sort_by(|a, b| oran(b.yanlis, b.toplam).total_cmp(&oran(a.yanlis, a.toplam)));
         zorlar.truncate(6);
-        Some(Rapor { soru_sayisi: d.kayit.len(), gruplar, konular, zorlar })
+        Some(Rapor { soru_sayisi: d.kayit.len(), gruplar, konular, zorlar, oneriler: oneriler(&cevaplar) })
     }
 
     fn metin(&self) -> String {
@@ -110,6 +115,10 @@ impl Rapor {
         l.extend(self.konular.iter().map(|k| format!("- {}: {}/{} ({})", k.ad, k.dogru, k.toplam, yuzde(k.dogru, k.toplam))));
         l.extend([String::new(), "EN ÇOK YANLIŞ YAPILAN SORULAR".into()]);
         l.extend(self.zorlar.iter().map(|z| format!("- {} → Doğru: {} ({}/{} yanlış)", z.soru.soru, z.soru.secenekler[z.soru.dogru], z.yanlis, z.toplam)));
+        if !self.oneriler.is_empty() {
+            l.extend([String::new(), "ŞU SAYFALARA BAKMALISIN".into()]);
+            l.extend(self.oneriler.iter().map(|o| format!("- {}: {}", o.konu, o.kaynak)));
+        }
         l.join("\n")
     }
 
@@ -141,6 +150,15 @@ impl Rapor {
                     yazi(ui, format!("{} · {}/{} yanlış", z.soru.konu, z.yanlis, z.toplam), duz(14.0), SOLUK);
                     yazi(ui, z.soru.soru.as_str(), kalin(17.0), MUREKKEP);
                     yazi(ui, format!("Doğru cevap: {}", z.soru.secenekler[z.soru.dogru]), duz(16.0), renk(0x2f7d4a));
+                });
+            }
+            if !self.oneriler.is_empty() {
+                kart(ui, ZEMIN2, |ui| {
+                    yazi(ui, "Şu sayfalara bakmalısın", el(23.0), MUREKKEP);
+                    for o in &self.oneriler {
+                        yazi(ui, o.konu.as_str(), kalin(17.0), MUREKKEP);
+                        yazi(ui, o.kaynak.as_str(), duz(15.0), MUREKKEP);
+                    }
                 });
             }
             let t = ui.input(|i| i.time);
@@ -191,6 +209,7 @@ mod testler {
         assert_eq!(r.konular.iter().map(|k| (k.ad, k.dogru, k.toplam)).collect::<Vec<_>>(), [(q2.konu.as_str(), 0, 1), (q1.konu.as_str(), 1, 2)]);
         assert_eq!(r.zorlar.len(), 2);
         let m = r.metin();
+        assert!(m.ends_with(&format!("ŞU SAYFALARA BAKMALISIN\n- {}: {}\n- {}: {}", q2.konu, q2.kaynak, q1.konu, q1.kaynak)), "{m}");
         assert!(m.contains("- Virüs (10-A): 1/3 doğru (%33), ortalama 4.0 sn") && m.contains("- Bakteri (bilgisayar): 3/3 doğru (%100)"), "{m}");
     }
 }

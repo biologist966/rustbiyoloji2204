@@ -7,6 +7,7 @@
 use crate::ag::Giden;
 use crate::beden::*;
 use crate::oda::{self, Oda, OdaOlayi};
+use crate::ogrenme::Ogrenme;
 use crate::sorular::{Soru, Zorluk, butun};
 use rand::rngs::StdRng;
 use rand::seq::{IndexedRandom, SliceRandom};
@@ -164,6 +165,10 @@ pub struct Durum {
     /// Telefondaki grubun seçebileceği organlar (yalnızca gösterilir).
     pub vurgu: Vec<Bolge>,
     pub kayit: Vec<SoruKaydi>,
+    /// Bu cihazdaki oyuncunun cevapları, sırayla.
+    pub cevaplarim: Vec<(&'static Soru, bool)>,
+    /// Kişiye göre soru: oyuncunun konu sonuçları.
+    pub ogrenme: Option<Ogrenme>,
     /// Öğretmen odasında yalnızca bu sorular sorulur.
     pub secili: Option<Vec<&'static Soru>>,
     /// Birden fazla oda açık: soruları ekran verir ki hepsine aynı anda aynı soru gelsin.
@@ -203,6 +208,8 @@ impl Durum {
             kapandi: false,
             vurgu: vec![],
             kayit: vec![],
+            cevaplarim: vec![],
+            ogrenme: None,
             secili: None,
             coklu: false,
             oyuncular,
@@ -220,6 +227,13 @@ impl Durum {
             mut_kullandi: [false; 4],
             bellek: [false; 4],
             kullanilan: HashSet::new(),
+        }
+    }
+
+    fn cevap_yaz(&mut self, q: &'static Soru, dogru: bool) {
+        self.cevaplarim.push((q, dogru));
+        if let Some(o) = &mut self.ogrenme {
+            o.ekle(q, dogru);
         }
     }
 
@@ -477,6 +491,13 @@ impl Yurutucu {
         let y = Self::kur(d, tohum, |m| Box::pin(oyun_akisi(m)));
         *y.masa.oda.borrow_mut() = Some(oda);
         y
+    }
+
+    /// Kişiye göre soru: zorlanılan konular daha sık gelir. Yalnızca tek kişilik oyunlarda kullanılır;
+    /// odada herkese aynı soru sorulduğu için bir kişiye göre seçmek adil olmaz.
+    pub fn kisisel(self, o: Ogrenme) -> Self {
+        self.masa.degistir(|d| d.ogrenme = Some(o));
+        self
     }
 
     /// Öğretmenin birlikte yürüttüğü odalardan biri.
@@ -856,7 +877,11 @@ impl Masa {
             }
             l
         });
-        let q = self.sec(&l).expect("ayarlar en az bir soru içermeli");
+        let q = match &self.d().ogrenme {
+            Some(o) => l.choose_weighted(&mut *self.rng.borrow_mut(), |q| o.agirlik(q)).ok().copied(),
+            None => self.sec(&l),
+        }
+        .expect("ayarlar en az bir soru içermeli");
         self.degistir(|d| d.kullanilan.insert(&q.id));
         q
     }
@@ -947,6 +972,7 @@ impl Masa {
             let secim = benim.flatten();
             let dogru = secim.is_some_and(|(k, _)| k == q.dogru);
             hepsi.insert(0, GrupCevabi { rol: ben, dogru, sure: secim.map(|(_, s)| onda(s)) });
+            self.degistir(|d| d.cevap_yaz(q, dogru));
             if !dogru {
                 self.degistir(|d| d.yanlis.push(Yanlis { soru: q, secilen: secim.map(|(k, _)| k) }));
             }
@@ -1590,10 +1616,13 @@ async fn uzak_akisi(m: Rc<Masa>) {
                 if s.cevaplar.iter().any(|c| Some(c.rol) == ben) {
                     let dogru = secilen == Some(s.dogru);
                     m.ses(if dogru { crate::ses::Tur::Dogru } else { crate::ses::Tur::Yanlis });
-                    if !dogru {
-                        let tam = Soru { dogru: s.dogru, aciklama: s.aciklama.clone(), kaynak: s.kaynak.clone(), ..q.clone() };
-                        m.degistir(|d| d.yanlis.push(Yanlis { soru: tam.kalici(), secilen }));
-                    }
+                    let tam = Soru { dogru: s.dogru, aciklama: s.aciklama.clone(), kaynak: s.kaynak.clone(), ..q.clone() }.kalici();
+                    m.degistir(|d| {
+                        d.cevap_yaz(tam, dogru);
+                        if !dogru {
+                            d.yanlis.push(Yanlis { soru: tam, secilen });
+                        }
+                    });
                 }
                 bekle = if arkadas { Beklenen::Tamam(format!("s{no}")) } else { Beklenen::Hicbiri };
                 oto = s.oto.map_or(f64::INFINITY, |sn| m.saat.get() + sn);
@@ -2078,5 +2107,60 @@ mod testler {
             u.ilerlet();
         }
         assert!(u.durum().durakladi && u.durum().kapandi && u.bitti());
+    }
+
+    /// Aynı sanal öğrenci art arda oyun oynar. Konuların beşte birinde zayıftır (%30), öbürlerinde iyidir (%80).
+    /// Verir: her oyunda sorulan soruların kaçı zayıf konulardandı.
+    fn zayif_konu_orani(kisisel: bool, tohum: u64, oyun: usize) -> Vec<(usize, usize)> {
+        use crate::ogrenme::Ogrenme;
+        let ayar = Ayar { sinif: vec![9 + (tohum % 3) as u8], ..Ayar::default() };
+        let mut rng = StdRng::seed_from_u64(tohum);
+        let mut konular: Vec<&str> = havuz().iter().filter(|q| q.sinif == ayar.sinif[0]).map(|q| q.konu.as_str()).collect::<HashSet<_>>().into_iter().collect();
+        konular.sort();
+        konular.shuffle(&mut rng);
+        konular.truncate(konular.len() / 5);
+        let mut o = Ogrenme::default();
+        (0..oyun as u64).map(|i| {
+            let mut y = Yurutucu::oyun(ayar.clone(), Rol::HEPSI[(tohum % 4) as usize], tohum * 1000 + i);
+            if kisisel {
+                y = y.kisisel(o.clone());
+            }
+            while !y.bitti() {
+                let Some(adim) = y.ilerlet() else { continue };
+                y.efektler();
+                y.cevapla(match adim {
+                    Adim::Soru(t) => {
+                        let bilir = rng.random_bool(if konular.contains(&t.soru.konu.as_str()) { 0.3 } else { 0.8 });
+                        Cevap::Secenek(Some((if bilir { t.soru.dogru } else { (t.soru.dogru + 1) % 4 }, 4.0)))
+                    }
+                    Adim::Sec { hedef, .. } => Cevap::Bolge(*hedef.choose(&mut rng).unwrap()),
+                    _ => Cevap::Tamam,
+                });
+            }
+            let d = y.durum();
+            d.cevaplarim.iter().for_each(|&(q, x)| o.ekle(q, x));
+            if kisisel {
+                assert_eq!(d.ogrenme.as_ref(), Some(&o));
+            }
+            (d.cevaplarim.iter().filter(|c| konular.contains(&c.0.konu.as_str())).count(), d.cevaplarim.len())
+        }).collect()
+    }
+
+    /// Rapordaki tablo: `cargo test --release kisisel -- --nocapture`
+    #[test]
+    fn kisisel_sorular_zayif_konulara_yonelir() {
+        const OGRENCI: u64 = 60;
+        const OYUN: usize = 10;
+        let oran = |kisisel| -> Vec<f64> {
+            let l: Vec<_> = (0..OGRENCI).map(|t| zayif_konu_orani(kisisel, t, OYUN)).collect();
+            (0..OYUN).map(|i| l.iter().map(|x| x[i].0).sum::<usize>() as f64 / l.iter().map(|x| x[i].1).sum::<usize>() as f64).collect()
+        };
+        let (kapali, acik) = (oran(false), oran(true));
+        println!("oyun  rastgele  kişiye göre");
+        for (i, (k, a)) in kapali.iter().zip(&acik).enumerate() {
+            println!("{:>4}  %{:>6.1}  %{:>6.1}", i + 1, k * 100.0, a * 100.0);
+        }
+        let son = |l: &[f64]| l[5..].iter().sum::<f64>() / 5.0;
+        assert!(son(&acik) > 1.4 * son(&kapali), "{} {}", son(&acik), son(&kapali));
     }
 }

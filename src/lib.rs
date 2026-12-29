@@ -13,6 +13,7 @@ mod kayit;
 mod lobi;
 mod masa;
 mod oda;
+mod ogrenme;
 mod oyun;
 mod rapor;
 mod sekil;

@@ -4,6 +4,7 @@ use crate::ag;
 use crate::beden::Rol;
 use crate::guncel::SonSurum;
 use crate::hesap::Hesap;
+use crate::ogrenme::Ogrenme;
 use crate::oyun::Ayar;
 use crate::sorular::Soru;
 use crate::uc::Katman;
@@ -111,6 +112,8 @@ pub struct Kayit {
     pub ayar: Ayar,
     pub ses: SesAyari,
     pub rekor: Rekorlar,
+    /// Konu konu doğru ve yanlışlar; bu cihazdan çıkmaz.
+    pub ogrenme: Ogrenme,
     /// Günün soruları: tarih -> sınıf -> en çok doğru.
     pub gunluk: BTreeMap<String, BTreeMap<u8, u32>>,
     pub oturum: Option<Oturum>,

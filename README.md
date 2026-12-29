@@ -20,6 +20,7 @@ Oyunun [HTML sürümünden](https://github.com/biologist966/biyoloji2204) ayrı 
 - **Güncelle:** yeni sürüm yayımlanınca ana ekranda düğme çıkar.
 - **Ek Ayarlar:** kendi sorunu yazma, havuzdan soru çekme, Gemini ile soru yazdırma (anahtarı kullanıcı girer, yalnızca o cihazda saklanır).
 - **Tek cihazda oyna:** 2-4 grup, diğerlerini bilgisayar oynar. Başlangıç, yerleşme ve yayılma evreleri.
+- **Kişiye göre sorular:** tek başına oynarken zorlanılan konular arka planda daha sık sorulur (aşağıda). Öğretmen raporunun sonunda bakılması gereken kitap sayfaları yazar.
 - **Seri modu:** bota karşı, ilk yenilgiye kadar.
 - **Günün soruları:** her gün sınıf başına 20 soru. HTML sürümüyle aynı gün aynı sorular gelir.
 - **Sorular:** HTML sürümündeki 900 soru (sınıf başına 300), kitap sayfalarıyla.
@@ -27,6 +28,20 @@ Oyunun [HTML sürümünden](https://github.com/biologist966/biyoloji2204) ayrı 
 - **3D vücut:** sürükleyerek çevrilen gerçek anatomi modeli; organ seçilirken parçalarına ayrılır, kemikler ve damarlar gizlenebilir. Çizemeyen cihazda oyun 2D sürer.
 - **Hafif görünüm:** eski cihazlarda kendiliğinden açılır; "Ses" kartından değiştirilir.
 - Yanlışlarım, müzik ve ses efektleri. İnternet yalnızca odalar, hesap, Gemini ve yeni sürüm denetimi için gerekir.
+
+## Kişiye göre sorular nasıl seçilir?
+
+Oyun, her konunun son 10 cevabına bakar:
+
+```
+ağırlık = (yanlış + 1) / (cevap + 2)
+```
+
+Hiç sorulmamış konunun ağırlığı 0,5'tir. Yanlış arttıkça 1'e, doğru arttıkça 0'a yaklaşır ama 0 olmaz: iyi bilinen konular da seyrek olarak sorulur. Uygun sorular arasından biri, konusunun ağırlığıyla orantılı bir olasılıkla seçilir. Süresi dolan soru yanlış sayılır.
+
+Yalnızca "Tek cihazda oyna" ve "Seri modu"nda kullanılır; odada herkese aynı soru sorulduğu için sorular rastgele seçilir. Odalarda ve Günün soruları'nda verilen cevaplar da konu sonuçlarına yazılır. Sonuçlar yalnızca cihazda durur, oyunda gösterilmez; "Rekorları sıfırla" bunları da siler.
+
+Bilgisayar benzetimi (60 sanal oyuncu, art arda 10 oyun; konuların beşte birinde %30, öbürlerinde %80 doğru): `cargo test kisisel_sorular -- --nocapture`
 
 ## Android
 
@@ -74,6 +89,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 | `src/oda.rs` | Odadaki cihazların mesajları |
 | `src/lobi.rs` | Oda kurma ve katılma ekranları |
 | `src/coklu.rs` | Öğretmenin birden fazla odası |
+| `src/ogrenme.rs` | Kişiye göre soru: konu sonuçları, ağırlık kuralı, sayfa önerisi |
 | `src/rapor.rs` | Öğretmen raporu |
 | `src/hesap.rs` | Hesabım ekranı |
 | `src/guncel.rs` | Yeni sürüm denetimi |

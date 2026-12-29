@@ -85,6 +85,8 @@ pub struct Uygulama {
     pub ekran: Ekran,
     pub kart: Option<Kart>,
     pub masa: Option<Masa>,
+    /// Oyundaki cevaplardan kaçı konu sonuçlarına yazıldı.
+    ogrenildi: usize,
     pub cev: Cevrimici,
     pub coklu: Option<Coklu>,
     pub sor: Sorularim,
@@ -116,6 +118,7 @@ impl Uygulama {
             ekran: Ekran::Ana,
             kart: None,
             masa: None,
+            ogrenildi: 0,
             cev: Cevrimici::default(),
             coklu: None,
             sor: Sorularim::default(),
@@ -139,6 +142,7 @@ impl Uygulama {
 
     pub fn oyna(&mut self, y: Yurutucu) {
         self.masa = Some(Masa::yeni(y));
+        self.ogrenildi = 0;
         self.son = None;
         self.git(Ekran::Masa);
     }
@@ -426,7 +430,7 @@ impl Uygulama {
         if let Some(r) = secilen {
             let ayar = self.kayit.ayar.clone();
             let tohum = rand::random();
-            self.oyna(if seri { Yurutucu::seri(ayar, r, tohum) } else { Yurutucu::oyun(ayar, r, tohum) });
+            self.oyna(if seri { Yurutucu::seri(ayar, r, tohum) } else { Yurutucu::oyun(ayar, r, tohum) }.kisisel(self.kayit.ogrenme.clone()));
         }
     }
 
@@ -435,7 +439,15 @@ impl Uygulama {
     fn masa_ekrani(&mut self, ui: &mut Ui, yan_ust: f32) {
         let durdu = self.kart.is_some();
         let Some(m) = &mut self.masa else { return self.git(Ekran::Ana) };
-        if !m.goster(ui, &mut self.cizim, &self.ses, durdu, yan_ust) {
+        let bitti = m.goster(ui, &mut self.cizim, &self.ses, durdu, yan_ust);
+        // Her cevap hemen saklanır: oyun yarıda kalsa da kaybolmaz
+        let yeni = m.y.durum().cevaplarim[self.ogrenildi..].to_vec();
+        if !yeni.is_empty() {
+            self.ogrenildi += yeni.len();
+            yeni.iter().for_each(|&(q, d)| self.kayit.ogrenme.ekle(q, d));
+            self.kayit.yaz();
+        }
+        if !bitti {
             return;
         }
         let durum = m.y.durum().clone();
@@ -516,7 +528,7 @@ impl Uygulama {
             // Aynı rolle yeni seri
             Some(Ekran::Seri) => {
                 if let Some(ben) = seri {
-                    self.oyna(Yurutucu::seri(self.kayit.ayar.clone(), ben, rand::random()));
+                    self.oyna(Yurutucu::seri(self.kayit.ayar.clone(), ben, rand::random()).kisisel(self.kayit.ogrenme.clone()));
                 }
             }
             Some(e) => {
@@ -630,6 +642,8 @@ impl Uygulama {
             });
             if let Some(k) = secim {
                 g.secilen = Some(k);
+                self.kayit.ogrenme.ekle(q, k == q.dogru);
+                self.kayit.yaz();
                 if k == q.dogru {
                     g.dogru += 1;
                 } else {
