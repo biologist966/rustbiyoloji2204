@@ -56,9 +56,10 @@ pub struct Soru {
     pub zorluk: Zorluk,
     pub bolge: String,
     pub tema: String,
-    /// Ders kitabının tema içindeki ana başlığı. Oyunda konular buna göre gruplanır.
+    /// Ders kitabının tema içindeki ana başlığı: oyunda temanın altında seçilen konu ([`ANA_KONULAR`]).
+    /// `konu` ise daha dar başlıktır; kişiye göre soru ve öğretmen raporu ona bakar.
     #[serde(default)]
-    pub unite: String,
+    pub ana_konu: String,
     pub konu: String,
     pub soru: String,
     pub secenekler: [String; 4],
@@ -77,7 +78,7 @@ impl Soru {
     }
 }
 
-/// Uygulamaya gömülü 900 soruluk havuz.
+/// Uygulamaya gömülü 1450 soruluk havuz.
 pub fn havuz() -> &'static [Soru] {
     static HAVUZ: OnceLock<Vec<Soru>> = OnceLock::new();
     HAVUZ.get_or_init(|| {
@@ -112,26 +113,47 @@ pub fn butun() -> Vec<&'static Soru> {
     havuz().iter().chain(ek.0.iter().copied().filter(kullanilir)).collect()
 }
 
-pub struct UniteGrubu {
+/// Temaların altındaki konular, ders kitaplarındaki sırayla.
+pub const ANA_KONULAR: [&str; 14] = [
+    "Yaşam Bilimi: Biyoloji",
+    "Temel Bileşenler",
+    "Hücrenin Organizasyonu",
+    "Sınıflandırma ve Biyoçeşitlilik",
+    "Güneşten Besinlere",
+    "Besinlerden Enerjiye",
+    "Besinlerden Enerji Elde Etme Yolları",
+    "Ekosistemler",
+    "Ekolojik Sürdürülebilirlik",
+    "Canlılık ve Bitkilerde Tepki",
+    "Hayvanlarda Tepki",
+    "Uyartıya Mekanik Tepki",
+    "Bağışıklık",
+    "Homeostazi",
+];
+
+pub struct TemaGrubu {
     pub sinif: u8,
-    pub unite: &'static str,
-    /// Konu adı ve soruları, havuzda ilk geçtiği sırada.
+    pub tema: &'static str,
+    /// Ana konu ve soruları, ders kitabındaki sırayla.
     pub konular: Vec<(&'static str, Vec<&'static Soru>)>,
 }
 
-/// Seçilen sınıfların konularını ünitelere göre gruplar.
-pub fn unite_gruplari(sorular: &[&'static Soru], siniflar: &[u8]) -> Vec<UniteGrubu> {
+/// Seçilen sınıfların konularını ders kitabındaki temalara göre gruplar.
+pub fn tema_gruplari(sorular: &[&'static Soru], siniflar: &[u8]) -> Vec<TemaGrubu> {
     let mut gruplar: BTreeMap<(u8, &'static str), Vec<_>> = BTreeMap::new();
     for q in sorular.iter().copied().filter(|q| siniflar.contains(&q.sinif)) {
-        let konular: &mut Vec<(&str, Vec<_>)> = gruplar.entry((q.sinif, q.unite.as_str())).or_default();
-        match konular.iter_mut().find(|(k, _)| *k == q.konu) {
+        let konular: &mut Vec<(&str, Vec<_>)> = gruplar.entry((q.sinif, q.tema.as_str())).or_default();
+        match konular.iter_mut().find(|(k, _)| *k == q.ana_konu) {
             Some((_, l)) => l.push(q),
-            None => konular.push((&q.konu, vec![q])),
+            None => konular.push((&q.ana_konu, vec![q])),
         }
     }
     gruplar
         .into_iter()
-        .map(|((sinif, unite), konular)| UniteGrubu { sinif, unite, konular })
+        .map(|((sinif, tema), mut konular)| {
+            konular.sort_by_key(|k| ANA_KONULAR.iter().position(|a| *a == k.0).unwrap_or(ANA_KONULAR.len()));
+            TemaGrubu { sinif, tema, konular }
+        })
         .collect()
 }
 
@@ -144,8 +166,8 @@ pub fn kucuk(t: &str) -> String {
     }).collect()
 }
 
-/// Kullanıcının yazdığı konunun ders kitabındaki teması ve ünitesi: aynı adlı konu, yoksa ortak kökü en çok olan.
-pub fn tema_unite_bul(sinif: u8, konu: &str) -> (String, String) {
+/// Kullanıcının yazdığı konunun ders kitabındaki teması ve ana konusu: aynı adlı konu, yoksa ortak kökü en çok olan.
+pub fn tema_bul(sinif: u8, konu: &str) -> (String, String) {
     let kokler = |t: &str| -> HashSet<String> {
         kucuk(t).split(|c: char| !c.is_alphabetic()).filter(|w| w.chars().count() >= 4).map(|w| w.chars().take(5).collect()).collect()
     };
@@ -153,11 +175,11 @@ pub fn tema_unite_bul(sinif: u8, konu: &str) -> (String, String) {
     let mut en = (0, "Diğer konular", "Diğer konular");
     for q in havuz().iter().filter(|q| q.sinif == sinif) {
         if q.konu == konu {
-            return (q.tema.clone(), q.unite.clone());
+            return (q.tema.clone(), q.ana_konu.clone());
         }
         let ortak = kokler(&q.konu).intersection(&k).count();
         if ortak > en.0 {
-            en = (ortak, &q.tema, &q.unite);
+            en = (ortak, &q.tema, &q.ana_konu);
         }
     }
     (en.1.into(), en.2.into())
@@ -165,7 +187,8 @@ pub fn tema_unite_bul(sinif: u8, konu: &str) -> (String, String) {
 
 pub const GUN_ADET: usize = 20;
 
-/// O günün soruları. HTML sürümüyle aynı karıştırma kullanılır: aynı gün iki sürümde de aynı sorular gelir.
+/// O günün soruları: aynı havuzu taşıyan bütün cihazlarda aynı gün aynı sorular gelir.
+/// Karıştırma HTML sürümündekiyle aynıdır ama havuz büyüdüğü için sorular artık onunkinden farklıdır.
 pub fn gunun_sorulari(tarih: &str, sinif: u8) -> Vec<&'static Soru> {
     let mut durum = format!("{tarih}|{sinif}")
         .bytes()
@@ -191,43 +214,52 @@ mod testler {
 
     #[test]
     fn havuz_eksiksiz() {
-        assert_eq!(havuz().len(), 900);
-        for s in [9, 10, 11] {
-            assert_eq!(havuz().iter().filter(|q| q.sinif == s).count(), 300);
+        assert_eq!(havuz().len(), 1450);
+        for (s, kac) in [(9, 450), (10, 500), (11, 500)] {
+            assert_eq!(havuz().iter().filter(|q| q.sinif == s).count(), kac);
         }
         let kimlik: HashSet<_> = havuz().iter().map(|q| &q.id).collect();
-        assert_eq!(kimlik.len(), 900);
+        assert_eq!(kimlik.len(), 1450);
         for q in havuz() {
             assert!(q.dogru < 4, "{}", q.id);
             assert_eq!(q.secenekler.iter().collect::<HashSet<_>>().len(), 4, "{}", q.id);
         }
     }
 
-    /// Konu seçimi konu adıyla çalışır: bir konu iki üniteye bölünürse biri seçilince öbürü de seçilir.
+    /// Her sınıfta iki tema, altlarında en az 100'er soruluk konular. Sayılar 50'nin katıdır.
     #[test]
-    fn her_konu_tek_unitede() {
-        for (s, kac) in [(9, 4), (10, 5), (11, 5)] {
+    fn temalar_ve_konular() {
+        let mut adlar = vec![];
+        for s in [9, 10, 11] {
             let l: Vec<_> = havuz().iter().filter(|q| q.sinif == s).collect();
-            let g = unite_gruplari(&l, &[s]);
-            assert_eq!(g.len(), kac);
-            assert_eq!(g.iter().flat_map(|g| &g.konular).map(|k| k.1.len()).sum::<usize>(), 300);
+            let g = tema_gruplari(&l, &[s]);
+            assert_eq!(g.len(), 2);
             for (i, g) in g.iter().enumerate() {
-                assert!(g.unite.starts_with(&format!("{}. Ünite: ", i + 1)), "{}", g.unite);
+                assert!(g.tema.starts_with(&format!("{}. Tema: ", i + 1)), "{}", g.tema);
+                for (konu, sorular) in &g.konular {
+                    assert!(sorular.len() >= 100 && sorular.len() % 50 == 0, "{konu}: {}", sorular.len());
+                    adlar.push(*konu);
+                }
             }
-            let konular: Vec<_> = g.iter().flat_map(|g| &g.konular).map(|k| k.0).collect();
-            assert_eq!(konular.iter().collect::<HashSet<_>>().len(), konular.len());
         }
-        assert_eq!(tema_unite_bul(9, "Enzimler").1, "2. Ünite: Temel Bileşenler");
-        assert_eq!(tema_unite_bul(9, "xyz").1, "Diğer konular");
+        assert_eq!(adlar, ANA_KONULAR);
+        // Dar konular bölünmez: aynı ad iki ana konuda geçmez
+        let dar: HashSet<_> = havuz().iter().map(|q| (q.sinif, &q.konu)).collect();
+        assert_eq!(dar.len(), havuz().iter().map(|q| (q.sinif, &q.konu, &q.ana_konu)).collect::<HashSet<_>>().len());
+        assert_eq!(tema_bul(9, "Enzimler"), ("1. Tema: Yaşam".into(), "Temel Bileşenler".into()));
+        assert_eq!(tema_bul(9, "xyz").1, "Diğer konular");
     }
 
-    /// Beklenen kimlikler HTML sürümünün kodu Node.js ile çalıştırılarak alındı.
+    /// Aynı gün her cihazda aynı sorular gelmeli: seçim yöntemi değişirse bu kimlikler tutmaz. Havuz değişince yenilenir.
     #[test]
-    fn gunun_sorulari_html_surumuyle_ayni() {
+    fn gunun_sorulari_her_cihazda_ayni() {
         let ilk = |s| gunun_sorulari("2026-12-25", s).iter().take(6).map(|q| q.id.as_str()).collect::<Vec<_>>();
-        assert_eq!(ilk(9), ["s9-246", "s9-156", "s9-099", "s9-289", "s9-319", "s9-121"]);
-        assert_eq!(ilk(10), ["s10-128", "s10-254", "s10-284", "s10-081", "s10-180", "s10-157"]);
-        assert_eq!(ilk(11), ["s11-232", "s11-160", "s11-076", "s11-123", "s11-213", "s11-302"]);
+        let beklenen = [
+            ["s9-091", "s9-223", "s9-214", "s9-209", "s9-496", "s9-438"],
+            ["s10-090", "s10-108", "s10-191", "s10-067", "s10-232", "s10-478"],
+            ["s11-264", "s11-055", "s11-073", "s11-501", "s11-027", "s11-201"],
+        ];
+        assert_eq!([ilk(9), ilk(10), ilk(11)], beklenen);
         assert_eq!(gunun_sorulari("2026-12-25", 9).len(), GUN_ADET);
     }
 }

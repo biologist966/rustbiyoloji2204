@@ -83,11 +83,20 @@ impl Ayar {
     /// Seçili sınıflarda olmayan konuları bırakır.
     pub fn konu_ayikla(&mut self) {
         let sinif = &self.sinif;
-        self.konu.retain(|k| butun().iter().any(|q| sinif.contains(&q.sinif) && &q.konu == k));
+        let mut yeni: Vec<String> = vec![];
+        for k in &self.konu {
+            // 0.5.0 ve öncesinde dar konular seçiliyordu: yerine ana konuları geçer
+            for q in butun().iter().filter(|q| sinif.contains(&q.sinif) && (&q.ana_konu == k || &q.konu == k)) {
+                if !yeni.contains(&q.ana_konu) {
+                    yeni.push(q.ana_konu.clone());
+                }
+            }
+        }
+        self.konu = yeni;
     }
 
     fn sinif_konu(&self, q: &Soru) -> bool {
-        self.sinif.contains(&q.sinif) && (self.konu.is_empty() || self.konu.contains(&q.konu))
+        self.sinif.contains(&q.sinif) && (self.konu.is_empty() || self.konu.contains(&q.ana_konu))
     }
 
     pub fn uygun(&self, q: &Soru) -> bool {
@@ -1856,11 +1865,11 @@ mod testler {
 
     #[test]
     fn tek_konu_bitince_konu_disina_cikilmaz() {
-        let konu = havuz().iter().find(|q| q.sinif == 9).unwrap().konu.clone();
+        let konu = havuz().iter().find(|q| q.sinif == 9).unwrap().ana_konu.clone();
         let ayar = Ayar { sinif: vec![9], konu: vec![konu.clone()], zorluk: Some(Zorluk::Zor), ..Ayar::default() };
         let d = oyna(Yurutucu::oyun(ayar, Rol::Virus, 5), 5, 0.3);
         assert!(!d.yanlis.is_empty());
-        assert!(d.yanlis.iter().all(|y| y.soru.konu == konu));
+        assert!(d.yanlis.iter().all(|y| y.soru.ana_konu == konu));
     }
 
     fn deneme_durumu(mutasyon: bool) -> Durum {
