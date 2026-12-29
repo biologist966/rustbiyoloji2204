@@ -7562,23 +7562,23 @@
   "kaynak": "10. sınıf Biyoloji ders kitabı (MEB, 2026), s. 156"
  },
  {
-  "id": "s10-099",
+  "id": "s10-601",
   "sinif": 10,
   "zorluk": "orta",
   "bolge": "cevre",
   "tema": "2. Tema: Ekoloji",
   "ana_konu": "Ekolojik Sürdürülebilirlik",
   "konu": "Biyoçeşitliliğin korunması",
-  "soru": "Amik Gölü kurutulunca Türkiye'de nesli tükenen kuş hangisidir?",
+  "soru": "Habitat parçalanınca türlerin yayılması neden zorlaşır?",
   "secenekler": [
-   "Yılanboyun kuşu",
-   "Kelaynak",
-   "Flamingo",
-   "Turna"
+   "Yaşam alanları birbirinden uzaklaşır",
+   "Yaşam alanları birleşip büyür",
+   "Türlerin besini hızla artar",
+   "Birey sayısı sürekli çoğalır"
   ],
   "dogru": 0,
-  "aciklama": "Yılanboyun kuşu Amik Gölü'nün kurutulmasıyla Türkiye'de nesli tükenen canlılardandır.",
-  "kaynak": "10. sınıf Biyoloji ders kitabı (MEB, fen lisesi), s. 160"
+  "aciklama": "Habitat parçalanınca yaşam alanları arasındaki mesafe artar. Bu yüzden türler başka alanlara yayılmakta zorlanır.",
+  "kaynak": "10. sınıf Biyoloji ders kitabı (MEB, 2026), s. 145"
  },
  {
   "id": "s10-100",
