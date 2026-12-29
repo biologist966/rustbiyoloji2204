@@ -37,6 +37,9 @@ function Dene($msix, $ad) {
     $kayit = Get-ChildItem -Recurse "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)" -Filter kayit.json -ErrorAction Ignore
     "$ad : kayıt=$($kayit.FullName)" | Tee-Object -Append $yer\sonuc.txt | Out-Host
     if ($s) { $s | Stop-Process -Force }
+    else {
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting' } -MaxEvents 3 -ErrorAction Ignore | Format-List TimeCreated, Message | Out-Host
+    }
     Remove-AppxPackage $p.PackageFullName
     return [bool]$s
 }
@@ -50,7 +53,16 @@ $surum = '26.3.3'
 Invoke-WebRequest "https://github.com/pal1000/mesa-dist-win/releases/download/$surum/mesa3d-$surum-release-msvc.7z" -OutFile $env:TEMP\mesa.7z
 7z x $env:TEMP\mesa.7z "-o$env:TEMP\mesa" -y | Out-Null
 Copy-Item -Recurse target\magaza\paket $env:TEMP\paket2
-foreach ($d in 'opengl32.dll', 'libgallium_wgl.dll') { Copy-Item "$env:TEMP\mesa\x64\$d" $env:TEMP\paket2 }
+Copy-Item $env:TEMP\mesa\x64\*.dll $env:TEMP\paket2
+# Ekran kartı gerektirmeyen çizici; kurulan uygulama da görsün diye bilgisayarın ayarına yazılır
+[Environment]::SetEnvironmentVariable('GALLIUM_DRIVER', 'llvmpipe', 'Machine')
+[Environment]::SetEnvironmentVariable('GALLIUM_DRIVER', 'llvmpipe', 'User')
+$env:GALLIUM_DRIVER = 'llvmpipe'
+# Önce kurmadan: açılmazsa nedeni çıkış kodundan ve hata yazısından anlaşılır
+$d = Start-Process $env:TEMP\paket2\CebimdekiBiyoloji.exe -PassThru -RedirectStandardError $env:TEMP\hata.txt
+Start-Sleep 15
+Ekran 'kurmadan'
+if ($d.HasExited) { "kurmadan: çıkış kodu $('{0:x}' -f $d.ExitCode)"; Get-Content $env:TEMP\hata.txt } else { 'kurmadan: çalışıyor'; $d | Stop-Process -Force }
 & $sdk\makeappx.exe pack /d $env:TEMP\paket2 /p "$yer\mesa.msix" /o | Out-Null
 $acildi = Dene (Resolve-Path "$yer\mesa.msix").Path 'acilis'
 Remove-Item $yer\*.msix

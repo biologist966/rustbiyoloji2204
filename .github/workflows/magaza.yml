@@ -20,6 +20,9 @@ jobs:
       AD: ${{ inputs.ad || 'Deneme.CebimdekiBiyoloji' }}
       YAYINCI: ${{ inputs.yayinci || 'CN=Deneme' }}
       YAYINCI_ADI: ${{ inputs.yayinci_adi || 'Deneme' }}
+      # Deneme derlemesi çabuk bitsin; mağazaya gidecek paket Cargo.toml'daki ayarlarla derlenir
+      CARGO_PROFILE_RELEASE_LTO: ${{ inputs.ad && 'fat' || 'off' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.ad && '1' || '16' }}
     steps:
       - uses: actions/checkout@v4
       - name: Paketle
